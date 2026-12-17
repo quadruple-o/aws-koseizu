@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# outputs of local test runs
+tests/out/
+# renders written next to a generator while iterating
+*.tmp.png
+# what the Playwright MCP leaves in the repository root (reference/known-issues.md)
+.playwright-mcp/

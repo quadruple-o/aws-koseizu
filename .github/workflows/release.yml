@@ -1,0 +1,42 @@
+name: release
+
+# Publishes a GitHub Release when a version tag (v0.2.0) is pushed. The tag
+# must equal the version in .claude-plugin/plugin.json and marketplace.json,
+# and CHANGELOG.md must have a section for it: that section, verbatim, is the
+# release note. A hyphenated tag (v0.3.0-rc.1) is marked pre-release; any
+# other tag, 0.x included, is a normal release and becomes "Latest".
+# docs/versioning.md describes the whole procedure.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Tag, manifests and CHANGELOG agree; extract the release notes
+        run: python tools/release_notes.py "${GITHUB_REF_NAME}" > release-notes.md
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A SemVer pre-release is a hyphenated version (v0.3.0-rc.1); everything
+        # else, 0.x included, is a normal release and becomes "Latest".
+        run: |
+          case "${GITHUB_REF_NAME}" in
+            *-*) extra="--prerelease" ;;
+            *)   extra="--latest" ;;
+          esac
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
+            $extra

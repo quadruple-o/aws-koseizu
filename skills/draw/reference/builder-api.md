@@ -1,0 +1,262 @@
+# Builder API — `scripts/awsdiagram.py`
+
+Import it from a generator script; it has no command line. Every number is an
+absolute canvas coordinate and no cell is nested (see `reference/layout.md`).
+
+## Contents
+
+- Diagram and the canvas
+- Boundaries: `group()`, `subnet()`, `az()`, `multi_az()`, `stage()`, `frame()`, `callout()`
+- Icons: `service()`, `icon()`
+- Edges: `edge()`
+- Step badges: `badge()`, `badge_near()`
+- Title, step panel, note, footer — and their text budgets
+- Colour constants
+- Warnings and errors the builder raises
+- The other scripts
+
+## Diagram and the canvas
+
+```python
+d = Diagram(width=2740, height=1230, panel_x=2140, panel_w=600, name="Page-1", jumps=True, plain=True)
+```
+
+- `plain=True` is the default form of a diagram (SKILL.md step 2): the picture
+  alone. `title()`, `steps()`, `note()`, `badge()` and `badge_near()` draw
+  nothing, the panel is not drawn, and `save()` moves the drawing to the
+  page's corner and sizes the page to it, 30 px all round - whatever `width`,
+  `height` and `panel_x` say. Keep those calls and numbers in the generator as
+  the examples have them: `plain=False` (the request asks for the title and
+  the explanation) draws all of it on the canvas as written. lint allows a
+  boundary 40 px more slack when the page has no badge at all, the room a
+  badge had.
+
+- `panel_x` switches on the grey step panel down the right; leave it `None`
+  for a diagram without one (`steps()` then raises). The official panel is
+  21–27 % of the page width, so 600 on a 2700 canvas.
+- `jumps=False` removes the arcs where edges cross. The official PDFs have
+  none; the arcs are kept by default because a crossing without one reads as a
+  junction.
+- Size the canvas to the drawing, last: `height` is the lowest box's bottom
+  + 30, `panel_x` the outermost box's right border + 20, `width` is
+  `panel_x + panel_w` (`reference/layout.md` → "Margins"). `lint.py` reports
+  `page-margin` for more empty page than that and `loose-box` for a boundary
+  more than 60 px (top border: 100 px) from what it holds.
+- `d.geometry(cid)` returns `(x, y, w, h)` of anything placed so far — use it
+  to derive lanes and badge positions from an icon instead of retyping numbers.
+- `d.save()` is the generator's last line. It validates every stencil name
+  against `reference/aws4-shapes.json` (exits listing the unknown ones), writes
+  to the temporary path `build.py` passes and prints one ASCII line; run
+  without `build.py` it writes nothing and prints the `build.py` command. Reusing a cell id raises at the second call;
+  draw.io would otherwise drop the edges attached to it without a word.
+
+Sizes are module constants, all derived from the icon in the proportions of the
+official PDFs (`reference/style.md`):
+
+| Constant | Value | Used for |
+| --- | --- | --- |
+| `ICON` | 48 | glyph side; `service()` / `icon()` default `size` |
+| `LABEL_FS` | 16 | icon labels, VPC / AZ / subnet labels, panel text, note, footer |
+| `BIG_LABEL_FS` | 20 | AWS Cloud and Region labels, subtitle |
+| `TITLE_FS` | 40 | title |
+| `BADGE_D`, `BADGE_FS` | 36, 18 | step badges, in the diagram and in the panel alike |
+| `GRICON_SIZE` | 40 | the group icon in a boundary's corner |
+| `GROUP_STROKE`, `EDGE_STROKE`, `RULE_STROKE` | 2.25, 1.75, 3 | boundary borders, edges, the title rule |
+
+## Boundaries
+
+```python
+d.group(cid, label, x, y, w, h, stroke, gricon=None, dashed=0, fs=None, sl=None,
+        fill=None, dash="3 3", align="left", sr=0)
+d.subnet(cid, x, y, w, h, tier, label=None)   # tier: public | app | data | private
+d.multi_az(cid, x, y, w, h, label="マルチ AZ 冗長化", label_bottom=False, label_dx=0)
+d.callout(cid, value, x, y, w, h=None)       # general annotation box: what the arrows cannot say
+                                           # (not the way to say "via VPC endpoints": that is a stage() box)
+d.az(cid, label, x, y, w, h, label_dx=0, label_bottom=False)   # AZ; label_dx slides the centred
+                                           # label, label_bottom moves it to the bottom border
+d.stage(cid, label, x, y, w, h)       # functional grouping, not an AWS boundary; also the one box
+                                      # around the services reached over VPC endpoints
+d.frame(cid, label, x, y, w, h, stroke, gricon, dash="3 3")   # a resource holding several icons
+d.tile(cid, label, x, y, w, h, fill="light-dark(#F0F0F0,#3A3F44)")   # pale filled box; kept for older generators
+```
+
+The standard boundaries, in the form the official deck draws them:
+
+| Boundary | Call |
+| --- | --- |
+| AWS Cloud | `group(.., C.LINE, gricon="group_aws_cloud")` (`group_aws_cloud_alt` is the logo variant) |
+| Region | `group(.., C.REGION, gricon="group_region", dashed=1, dash="3 1")` |
+| VPC | `group(.., C.VPC, gricon="group_vpc2")` |
+| Public / private subnet | `subnet(cid, x, y, w, h, tier)` — `tier` is `public`, `app`, `data` or `private` and picks the stroke, the fill and the label (`Public subnet`, `Private subnet / application`, `Private subnet / data`). ONE box per tier for the whole VPC, running from inside the left AZ box through the corridor into the right one — never one per zone or per CIDR; a label with a CIDR in it raises. Subnets are the one filled boundary. The padlock (`group_security_group`) is the official subnet glyph despite the name |
+| Application / Network Load Balancer | `service("elastic_load_balancing")` centred on the corridor of the tier its nodes live in, labelled `ALB` / `NLB`, inside a `multi_az()` box. `label_pos="right"` when its flow drops straight to the icon below (one vertical edge, `(0.5, 1)` to `(0.5, 0)`), under the glyph otherwise; no frame, no "load balancer node" |
+| Regional services reached over VPC endpoints (S3, ECR, Bedrock ...) | ordinary `service()` icons in a column inside ONE `stage(.., "VPC エンドポイント経由", ..)` box right of the VPC, centred vertically on the calling icon's row; ONE edge `(1, 0.5)` to `(0, 0.5)` from the caller to the box. No arrow per service, no endpoints glyph, no `callout()`; the step badge on the box's `nw` corner |
+| GuardDuty, Security Hub, Inspector, Config, CloudTrail ... | ordinary `service()` icons in ONE row inside `stage(.., "監査とセキュリティ", ..)` under the VPC; no edge to the workload |
+| A resource that runs in every zone | one icon on the corridor inside `multi_az(cid, x, y, w, h)`; the box crosses both AZ borders and its label fits the corridor |
+| Availability Zone | `az(..)` — teal dashed 4:3, no group icon, label centred at the top. With the zones as columns both labels sit on the top border above every tier and need no nudging; `label_dx` (slide along the border) and `label_bottom=True` are for a diagram that has to put something above its tiers (`reference/layout.md` → "Subnet tiers" → "The AZ labels") |
+| Corporate data center | `group(.., C.ONPREM, gricon="group_corporate_data_center")` (`group_on_premise` shows a server) |
+| Auto Scaling group | `frame(.., C.ASG, gricon="group_auto_scaling_group")` — inside the application tier, crossing the corridor, around one instance glyph |
+| ECS service | one `service("ecs")` on the corridor of the application tier, labelled `Amazon ECS` / *サービス*, inside a `multi_az()` box. No cluster or service frame around a single icon |
+| ECS cluster | `frame(.., C.COMPUTE, gricon="ecs")` only when SEVERAL service icons share it |
+| Aurora DB cluster | `frame(.., C.DATABASE, gricon="aurora")` — 30 px inside the data tier at the sides and bottom, 60 px under its top, writer and reader in their zone halves |
+| AWS account | `group(.., C.ACCOUNT, gricon="group_account")` |
+| Security group | `group(.., C.SECURITY, gricon="group_security_group")` |
+| EKS cluster | `frame(.., "Amazon EKS cluster", .., C.COMPUTE, gricon="eks")` — inside the application tier, crossing the corridor, around the nodes and their Pods; replaces the Auto Scaling group frame. No `eks` service icon unless the request is about the control plane |
+| EC2 instance contents (EKS node) | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents")` |
+| Stage box | `stage(..)` — dashed grey, label centred; label in Japanese |
+
+- With a group icon the label sits right of it (`sl` defaults to
+  `GRICON_SIZE + 12`) at `BIG_LABEL_FS` for AWS Cloud / Region and `LABEL_FS`
+  otherwise; pass `fs` / `sl` to override. `align="center"` centres the label.
+- `multi_az()` is `group()` with `dashed=1` and the "6 3" pattern, grey and
+  glyph-less: the box that makes redundancy visible around ONE icon. Its label
+  sits centred on the top border, or the bottom one with `label_bottom=True`;
+  `label_dx` slides it along the border (negative: left), and a two-line label
+  (`"マルチ AZ<div>冗長化</div>"`) with `label_dx=-140` fits the 100 px left of
+  the AZ-a border when a line passes through the centre of BOTH borders (the ECS
+  box: the load balancer's drop in, the database path out).
+  The numbers: `reference/layout.md` → "Redundancy boxes".
+- `frame()` is `group()` with `dashed=1` in the service's colour, for a real
+  resource that holds SEVERAL different icons (an Aurora DB cluster) — never
+  around a single icon, which only renames it. The one exception is a group
+  that is a resource of its own, an Auto Scaling group:
+  its `group_*` icon frames even a single instance glyph, and lint exempts it.
+  An EKS cluster is a frame around its nodes and Pods (several things). Its
+  `gricon` may be a group icon or any service / resource stencil, which the
+  group shape draws as line art in the stroke colour. Where it goes and the
+  numbers: `reference/layout.md` → "Frames: a resource that holds several
+  icons".
+- Draw a box before the things inside it: a `fill` paints over cells emitted
+  earlier, and draw order is z-order for everything.
+- Labels wrap inside the box width; `"VPC<div>10.0.0.0/16</div>"` forces the
+  line break the AWS PDFs use.
+
+## Icons
+
+```python
+d.service(cid, shape, label, x, y, color, size=ICON, fs=LABEL_FS, label_above=False, label_pos=None)
+d.icon(cid, shape, label, x, y, color, size=ICON, fs=LABEL_FS, label_above=False, label_pos=None)
+```
+
+- `shape` is the stencil name without the `mxgraph.aws4.` prefix. `service()`
+  puts the glyph on a filled square (the default for every AWS service);
+  `icon()` is line art for the few things that have no service icon
+  (`reference/icons.md`). Probe a name you have not used: `scripts/probe.py`.
+- `x, y` is the glyph's top-left. Face centres are `(x + 24, y)`,
+  `(x + 48, y + 24)`, `(x + 24, y + 48)`, `(x, y + 24)` at the default size.
+- `label` is HTML: the AWS name, then `<div><i>role</i></div>` for the italic
+  sub-label, `<div>` for a forced break. A label is wider than the glyph —
+  about 0.55 em per Latin character and 1.0 em per CJK character at 16 px, so
+  `"Amazon ECS"` is ~90 px and `"サービス（AWS Fargate）"` ~190 px — and it
+  blocks the face it sits on.
+- `label_pos` is `"bottom"` (default), `"top"` or `"right"`; `label_above=True`
+  means `"top"`. A service name belongs UNDER its glyph. Moving it frees the
+  bottom face (`"top"` at the cost of the top face, `"right"` at the cost of
+  the right one) and is an EXCEPTION, to be explained in a comment:
+  `"right"` for an icon centred on the corridor whose flow drops straight to
+  the icon below and whose right face is free (the load balancer: one vertical
+  edge, no waypoints), `"top"` for one of the three reasons in
+  `reference/layout.md` → "Where the label goes". Shorten a name that does not
+  fit (the load balancer is labelled `ALB`) rather than moving it. Where a row
+  does move its labels up, keep the whole row consistent.
+
+## Edges
+
+```python
+d.edge(cid, src, tgt, exit_at, entry_at, points=None, dashed=0,
+       label=None, label_along=0.0, label_dx=0, label_dy=-14, arrows="end")
+```
+
+- `exit_at` / `entry_at` are `(x, y)` fractions of the source and target
+  shape. Aim for a face centre — `(0.5, 0)`, `(1, 0.5)`, `(0.5, 1)`,
+  `(0, 0.5)` — at least for the arrowhead end (`reference/layout.md`).
+- `points` are absolute waypoints the orthogonal router passes through; give
+  the turn points of the lane you planned. Both endpoints must already be
+  placed (a `KeyError` names the missing one).
+- `arrows`: `"end"` (default), `"both"`, or `"none"` for an association such
+  as a WAF web ACL attached to CloudFront.
+- `dashed=1` for the secondary flows (logs, pulls, replication, control-plane
+  hops); which edges those are, and which icons need an edge at all, is in
+  SKILL.md → "Hard rules". Emit a dashed edge before a solid one that shares
+  its first segment, or the shared segment renders dashed.
+- `label` sits on the path at `label_along`: `0` is the midpoint of the whole
+  polyline, `-1` the source end, `1` the target end; `label_dx` / `label_dy`
+  then shift it in px. On a route with waypoints the midpoint is usually on a
+  vertical run, so move the label with `label_along` first, then nudge. To
+  park it at a known spot, sum the segment lengths to locate the midpoint and
+  set `label_dx = target_centre_x − midpoint_x` (same for y).
+
+## Step badges
+
+```python
+d.badge(cid, n, x, y, d=BADGE_D, fs=BADGE_FS)
+d.badge_near(cid, n, ref, corner="nw", dx=0, dy=0)
+```
+
+`badge_near()` places the badge against a corner (`nw ne sw se`) or a face
+centre (`n s w e`) of the vertex `ref`, pushed outward so it clears the glyph,
+and follows the icon when the grid moves. `nw` and `ne` are the usual spots;
+an icon whose label is above takes `w` or `sw`, since `n`, `nw` and `ne` land
+on that label (`reference/layout.md` → "Step badges"). The same number may appear once per
+AZ when the step is identical there.
+
+## Title, step panel, note, footer — and their text budgets
+
+```python
+rule_y = d.title(title, subtitle="", x=40, y=30, rule_w=None, rule_y=160)
+end = d.steps(texts, y0=36, spacing=None, fs=LABEL_FS)
+d.note(value, y, fs=LABEL_FS)
+d.footer(value, x=40, y=None, fs=LABEL_FS)
+d.text(cid, value, x, y, w, h, fs=14, style=0, color=None, align="left", va="top")
+```
+
+| Call | Budget | Overflow |
+| --- | --- | --- |
+| `title()` subtitle | box `rule_w − 160` wide, two lines of 20 px; about `(rule_w − 160) / 20` CJK characters per line, and a Latin character costs 11 px, so five full service names fill a line on their own | warning; a third line lands on the rule. Break with `<br>`, shorten (drop "Amazon" from repeated names), or raise `rule_y` |
+| `title()` rule | `rule_w` defaults to `panel_x − 140` (no panel: `width − 2·x`) | put the first boundary at `rule_y + 30` |
+| `steps()` | each step `spacing` px; text box `(spacing − 10) × (panel_w − 100)`; at 16 px on a 600 px panel about 31 CJK characters per line and 21 px per line, so `spacing=120` holds five lines | warning per step and when the list ends within 50 px of the bottom |
+| `steps()` default spacing | `min(150, max(96, (height − y0 − 120) / N))` | pass `spacing` on a tall canvas, otherwise the panel ends with a gap |
+| `note()` | grows with its text; place it at `end + 4` | — |
+| `footer()` | optional; one grey italic line at `height − 60` | the shipped diagrams draw none: the page ends 30 px under the lowest box, and no disclaimer (「AWS の公式発行物ではない」) goes there. Only for a line the reader needs, with 60 px added to the canvas |
+
+Bold the service names inside step text (`<b>Amazon ECS</b>`); do not give
+steps headings. Estimates come from `est_lines()`, accurate to about one line —
+treat 90 % of any budget as full rather than betting on the last few px.
+
+## Colour constants
+
+| Group | Constants |
+| --- | --- |
+| Text and lines | `C.DARK` (labels), `C.LINE` (edges, AWS Cloud border), `C.RULE` (title rule), `C.GRAY` (footnotes), `C.STAGE` (stage boxes) |
+| Panel and badges | `C.PANEL`, `C.BADGE_F`, `C.BADGE_T` |
+| Boundaries | `C.REGION`, `C.VPC`, `C.PUBLIC_SUBNET`, `C.PRIVATE_SUBNET`, `C.AZ`, `C.ONPREM`, `C.ASG`, `C.ACCOUNT` |
+| Subnet fills | `C.PUBLIC_SUBNET_FILL`, `C.PRIVATE_SUBNET_FILL` — applied by `subnet()`; no other boundary is filled |
+| Icon categories | `C.NETWORK` (also Analytics), `C.COMPUTE` (also Containers), `C.DATABASE`, `C.STORAGE`, `C.AIML`, `C.SECURITY`, `C.APP_INT` (also Management), `C.DEV_TOOLS`, `C.IOT` |
+
+Which service takes which category is tabulated in `reference/icons.md`; the
+values come from the official icon package (`reference/style.md`).
+
+## Warnings and errors the builder raises
+
+| Message | Cause | Do |
+| --- | --- | --- |
+| `Unknown aws4 stencils (they would render blank)` on `save()` | a stencil name is not in the registry | `scripts/probe.py --grep <word>` for the real name |
+| `duplicate cell id` | an id reused | rename; ids must be unique across every call |
+| `subnet <id>: label ... carries a CIDR` | a subnet labelled by address range | pass `tier=` and leave the addressing to the VPC box and the step panel |
+| `subnet <id>: tier must be one of ...` | unknown tier | `public`, `app`, `data` or `private` |
+| `edge <id>: no vertex <ref> placed yet` | typo, or the vertex is emitted after the edge | fix the id or the order |
+| `WARNING: <id> ... is outside the <w>x<h> canvas` | a cell leaves the page; the render would shrink | enlarge the canvas or move the cell |
+| `WARNING: subtitle needs about N lines` | subtitle longer than two lines | shorten or `<br>` |
+| `WARNING: step N needs about X px but has Y` | step text longer than its box | shorten the step or raise `spacing` |
+| `WARNING: steps end at y=...` | list runs to the bottom | lower `spacing`, fewer steps, or a taller canvas |
+| `stencil registry missing` | `reference/aws4-shapes.json` not found | the skill directory is incomplete; restore it |
+
+## The other scripts
+
+| Script | Run | Does |
+| --- | --- | --- |
+| `probe.py` | `probe.py --grep gateway` / `probe.py name1 name2 -o sheet.png` | lists matching stencil names; renders each name as line art, filled square and group icon so the choice is made by looking |
+| `build.py` | `build.py <name>.py [-o out.drawio.png] [--lint-only]` | the whole pipeline: run the generator into a temporary `.drawio`, lint it, render it and pack the XML into `<name>.drawio.png`. The generator runs with this skill's builder already imported, so it needs no `sys.path` line; a `NOTE:` names one that points elsewhere. An E stops it before Chrome runs; a W left over makes the last line `NOT CLEAN`. This is the only command a normal diagram needs |
+| `lint.py` | `lint.py diagram.drawio.png` | E: document structure, duplicate ids, dangling edges, unknown stencils, cells or waypoints off the page. W: an arrowhead off a face centre, overlapping labels/icons/badges, edges through labels or icons or through the face a label sits on, badges within 10 px of a line or of a label, text past its box, labels across a border, a non-panel cell in the panel, fonts under 10 px, a subnet with a CIDR in its label or no fill, two subnets in one VPC with the same label, a subnet inside a single AZ box, twin icons or several icons in one frame or redundancy box, a frame that only restates the one icon in it, a load balancer outside the subnets, more than 60 px of empty page beyond the drawing, a boundary more than 60 px (top: 100 px) from what it holds, two unrelated edges drawn on top of each other, two edges side by side under 8 px apart. I: two edges under 20 px apart over a long run, exits off a face centre, edges within 20 px of a parallel border, twin icons outside any box, two edges leaving one point, a label crossing the border its node straddles, empty page under the drawing that the panel needs. The docstring of `lint.py` lists every check. Widths are estimates; confirm on the render |
+| `render.py` | `render.py diagram.drawio.png -o out.png [--crop x0,y0,x1,y1 --zoom 3] [--quantize] [--no-cache] [--time-budget ms]` | headless-Chrome PNG of exactly the canvas at 2x; `--zoom` multiplies on top of that 2x (an integer); caches the viewer in `~/.cache/awsdiagram` on first use |
+| `drawio_png.py` | `drawio_png.py --verify out.drawio.png` / `--extract out.drawio.png [diagram.drawio]` / `drawio_png.py diagram.drawio render.png out.drawio.png` | `--verify` reads the embedded diagram back, `--extract` writes its XML (to stdout without a second argument), the three-argument form embeds a diagram in a PNG made some other way. `build.py` does the embedding itself |
+| `preview.py` | `preview.py diagram.drawio.png --port 8770` (background) | serves a viewer page for a real browser; see `reference/known-issues.md` |

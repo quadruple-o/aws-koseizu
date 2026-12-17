@@ -1,0 +1,11 @@
+# What CI and the test suite install: the plugin's runtime dependency plus the
+# test tools, every version pinned so that Dependabot (.github/dependabot.yml)
+# can open a PR when a release or a security advisory appears.
+#
+#     pip install -r requirements-dev.txt
+#
+# The plugin itself only needs skills/draw/scripts/requirements.txt (a floor,
+# so a user's existing Pillow is left alone).
+-r skills/draw/scripts/requirements.txt
+pillow==13.0.0
+pytest==9.1.1

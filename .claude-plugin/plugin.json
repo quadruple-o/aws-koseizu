@@ -1,0 +1,25 @@
+{
+  "name": "aws-koseizu",
+  "version": "1.0.0",
+  "description": "Draw AWS architecture diagrams in the AWS Reference Architecture house style as a .drawio.png - an image that draw.io reopens as an editable diagram - generated from a Python script, lint-checked and rendered for inspection. From requirements, or from what exists: Terraform state files and Terraform code. Japanese-first labels, official AWS icons, no dependency on other plugins.",
+  "author": {
+    "name": "quadruple-o",
+    "url": "https://github.com/quadruple-o"
+  },
+  "homepage": "https://github.com/quadruple-o/aws-koseizu",
+  "repository": "https://github.com/quadruple-o/aws-koseizu",
+  "license": "MIT",
+  "keywords": [
+    "aws",
+    "architecture",
+    "diagram",
+    "draw.io",
+    "drawio",
+    "vpc",
+    "multi-az",
+    "bedrock-agentcore",
+    "terraform",
+    "tfstate",
+    "japanese"
+  ]
+}

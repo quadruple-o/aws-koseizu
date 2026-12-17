@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "aws-koseizu",
+  "description": "Marketplace for the aws-koseizu plugin: AWS architecture diagrams as draw.io, generated and verified from Python.",
+  "owner": {
+    "name": "quadruple-o",
+    "url": "https://github.com/quadruple-o"
+  },
+  "plugins": [
+    {
+      "name": "aws-koseizu",
+      "source": "./",
+      "description": "Draw AWS architecture diagrams in the AWS Reference Architecture house style as an editable .drawio.png - from requirements, Terraform state files or Terraform code - lint-checked and rendered for inspection.",
+      "version": "1.0.0",
+      "category": "development",
+      "keywords": ["aws", "architecture", "diagram", "draw.io", "terraform", "tfstate"]
+    }
+  ]
+}

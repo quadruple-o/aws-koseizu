@@ -1,0 +1,8 @@
+# Runtime dependency of render.py and drawio_png.py. A floor rather than a pin,
+# so installing the plugin does not downgrade a Pillow the user already has;
+# the exact version CI tests against is pinned in requirements-dev.txt at the
+# repository root, which is what Dependabot watches. Raise this floor when an
+# advisory affects every version below it.
+pillow>=13.0.0
+# optional, only to rasterise the reference PDFs named in reference/style.md:
+# pypdfium2

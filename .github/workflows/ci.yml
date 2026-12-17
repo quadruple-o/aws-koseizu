@@ -1,0 +1,128 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The test job only reads. The renders job below is the one that writes (an image branch, the PR description).
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The plugin promises Python 3.11+ (the Pillow floor needs it) and is written on Windows, where most of
+    # reference/known-issues.md comes from (cp932 consoles, paths, Edge).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-dev.txt
+
+      # The runner has no Japanese font: without this every Japanese label is drawn as empty boxes.
+      - name: Install a Japanese font
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk && fc-cache -f
+
+      - name: Python, Pillow, a browser for render.py
+        run: python skills/draw/scripts/build.py --check
+
+      # Fast checks + every shipped example: generate, lint (E=0 W=0),
+      # structural assertions from evals.json, render, build and verify .drawio.png;
+      # also that plugin.json, marketplace.json and CHANGELOG.md agree on the version
+      - name: pytest (with rendering)
+        env:
+          AWSDIAGRAM_TEST_RENDER: "1"
+        run: python -m pytest tests -v --durations=10
+
+      - name: Upload renders for human review
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: example-renders-${{ matrix.os }}-py${{ matrix.python }}
+          path: |
+            tests/out/**/*.drawio.png
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Validate plugin and marketplace manifests
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: |
+          # pinned like the actions above; raise it by hand (docs/versioning.md)
+          npm install -g @anthropic-ai/claude-code@2.1.292
+          claude plugin validate .
+
+  # CHANGELOG.md is generated at release from .changelog/<number>.txt (tools/changelog.py, .changelog/README.md),
+  # so every pull request brings its own file, release-note:none included. Not for Dependabot.
+  changelog:
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: This pull request has its .changelog file
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: python tools/changelog.py check --pr "$PR"
+
+  # Puts the example renders into the pull request's description, beside the same examples built from the base
+  # commit, so the PR can be judged by reading it (tools/pr_renders.py, tests/README.md). Both sides are drawn
+  # here, by the same command on the same runner, which is what makes "not one pixel changed" mean something.
+  # Images go to the ref refs/pr-renders/<number>/examples (not a branch). Independent of the test job: a diagram is shown even
+  # when a test fails. Not for Dependabot: its GITHUB_TOKEN is read-only, the artifact above remains.
+  renders:
+    if: >-
+      github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A newer push replaces the run of an older one, so an old commit's pictures never land last.
+    concurrency:
+      group: renders-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write        # push refs/pr-renders/<number>/examples
+      pull-requests: write   # rewrite one section of the description
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-dev.txt
+
+      # The runner has no Japanese font: without this every Japanese label is drawn as empty boxes.
+      - name: Install a Japanese font
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk && fc-cache -f
+
+      # The checkout is the pull request merged into its base, so that is what "this PR" shows.
+      - name: Build the examples of this pull request and of its base, compare, write the description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          python tools/pr_renders.py examples --pr "$PR" --build-head --base-ref "$BASE_SHA" --head-sha "$HEAD_SHA" --label "CI（ubuntu-latest / Python 3.13）"

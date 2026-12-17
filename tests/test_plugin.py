@@ -1,0 +1,1540 @@
+"""Automated layer of the plugin's test policy (tests/README.md).
+
+    python -m pytest tests -v                        # builder, lint, drawio_png, check_case, every example
+    AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests  # also build every example into a .drawio.png
+
+Rendering needs Chrome or Edge and, the first time, network for the draw.io
+viewer; it is off by default so the fast checks run anywhere.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = ROOT / "skills" / "draw"
+SCRIPTS = SKILL / "scripts"
+EXAMPLES = sorted((SKILL / "examples").glob("*.py"))
+EVALS = json.loads((SKILL / "evals" / "evals.json").read_text(encoding="utf-8"))
+OUT = ROOT / "tests" / "out"
+RENDER = os.environ.get("AWSDIAGRAM_TEST_RENDER") == "1"
+# The shipped examples are plain (no title, panel or badges), as a request gets them by default. The tests below
+# judge the whole picture, so they build the examples with everything drawn; test_example_plain builds them as
+# they ship.
+os.environ["AWSDIAGRAM_PLAIN"] = "0"
+
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import awsdiagram  # noqa: E402
+import drawio_png  # noqa: E402
+import lint as lintmod  # noqa: E402
+import check_case  # noqa: E402
+from awsdiagram import C, Diagram  # noqa: E402
+
+
+def _py(*args, cwd=None, timeout=300, as_shipped=False) -> subprocess.CompletedProcess:
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    if as_shipped:
+        env["AWSDIAGRAM_PLAIN"] = ""      # the example's own plain=True decides
+    return subprocess.run([sys.executable, *map(str, args)], cwd=cwd, env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
+
+def _findings(path: Path, level: str | None = None, check: str | None = None):
+    fs = lintmod.lint(path)
+    return [f for f in fs if (level is None or f[0] == level) and (check is None or f[1] == check)]
+
+
+def _tiny(tmp_path: Path, name="tiny", first=("lambda", "AWS Lambda<div><i>関数</i></div>", C.COMPUTE, "service")) -> Path:
+    """A small valid diagram: Cloud > Region > two services and one edge.
+
+    Laid out to layout.md "Margins": the Region hugs the two labels and the
+    badge (30-50 px), the Cloud hugs the Region (40-50 px), the page ends 60 px
+    under the Cloud and the panel starts 60 px right of it."""
+    d = Diagram(width=1300, height=560, panel_x=960, panel_w=340)
+    d.title("テスト図", "小さな図。")
+    d.group("cloud", "AWS Cloud", 40, 190, 860, 310, C.LINE, gricon="group_aws_cloud")
+    d.group("region", "Region ap-northeast-1", 100, 240, 760, 220, C.REGION, gricon="group_region", dashed=1, dash="3 1")
+    getattr(d, first[3])("a", first[0], first[1], 200, 330, first[2])
+    d.service("b", "dynamodb", "Amazon DynamoDB", 730, 330, C.DATABASE)
+    d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+    d.badge_near("b1", "1", "a", "nw")
+    d.steps(["<b>AWS Lambda</b> が <b>Amazon DynamoDB</b> に書き込む。"])
+    out = tmp_path / (name + ".drawio")
+    d.save(out)
+    return out
+
+
+# ------------------------------------------------------------------ builder
+def test_builder_rejects_unknown_stencil(tmp_path):
+    d = Diagram(width=400, height=300)
+    d.service("x", "group_public_subnet_does_not_exist", "X", 10, 10, C.COMPUTE)
+    with pytest.raises(SystemExit, match="Unknown aws4 stencils"):
+        d.save(tmp_path / "x.drawio")
+
+
+def test_builder_rejects_duplicate_id():
+    d = Diagram(width=400, height=300)
+    d.service("x", "lambda", "X", 10, 10, C.COMPUTE)
+    with pytest.raises(ValueError, match="duplicate"):
+        d.service("x", "lambda", "X", 100, 10, C.COMPUTE)
+
+
+def test_edge_needs_both_vertices_placed():
+    d = Diagram(width=400, height=300)
+    d.service("x", "lambda", "X", 10, 10, C.COMPUTE)
+    with pytest.raises(KeyError, match="no vertex"):
+        d.edge("e", "x", "y", (1, 0.5), (0, 0.5))
+
+
+def test_subnet_refuses_a_cidr_and_an_unknown_tier():
+    d = Diagram(width=600, height=400)
+    with pytest.raises(ValueError, match="CIDR"):
+        d.subnet("s1", 20, 20, 300, 200, "public", label="Public subnet 10.0.1.0/24")
+    with pytest.raises(ValueError, match="tier must be"):
+        d.subnet("s2", 20, 20, 300, 200, "dmz")
+
+
+def test_est_lines_counts_a_div_as_a_line_break():
+    """`Name<div><i>role</i></div>` is two lines in draw.io, and the overflow
+    warnings and callout() heights depend on counting it so."""
+    assert awsdiagram.est_lines("Amazon ECS<div><i>サービス</i></div>", 600, 16) == 2
+    assert awsdiagram.est_lines("<div>A</div><div>B</div>", 600, 16) == 2
+    assert awsdiagram.est_lines("A<br>B", 600, 16) == 2
+    assert awsdiagram.est_lines("one line", 600, 16) == 1
+
+
+def test_save_writes_uncompressed_drawio(tmp_path):
+    out = _tiny(tmp_path)
+    xml = out.read_text(encoding="utf-8")
+    assert xml.startswith("<mxfile") and "<mxGraphModel" in xml and 'id="0"' in xml
+    assert "background=" not in xml.split("<root>")[0]
+    assert _findings(out, "E") == []
+
+
+# ------------------------------------------------------------------ lint: structure
+@pytest.mark.parametrize("mutate, check", [
+    (lambda s: "", "structure"),                                                        # empty file
+    (lambda s: s[: len(s) // 2], "structure"),                                          # truncated XML
+    (lambda s: re.search(r"<mxGraphModel.*</mxGraphModel>", s, re.S).group(0), "structure"),  # no <mxfile>
+    (lambda s: '<mxfile><diagram name="p" id="d">7VjbcpswEP0aP9bDxeDLo2</diagram></mxfile>', "structure"),  # compressed
+    (lambda s: s.replace('<mxCell id="1" parent="0" />', "", 1), "structure"),           # no layer 1
+    (lambda s: re.sub(r'(<mxCell id="b"[^>]*>)\s*<mxGeometry[^>]*/>', r"\1", s, count=1), "structure"),  # vertex w/o geometry
+    (lambda s: re.sub(r'(<mxCell id="b"[^>]*) parent="1"', r'\1 parent="region"', s, count=1), "structure"),  # nested vertex
+    (lambda s: s.replace('source="a"', 'source="nope"', 1), "dangling-edge"),
+    (lambda s: s.replace('resIcon=mxgraph.aws4.dynamodb', 'resIcon=mxgraph.aws4.dynamo_db_x', 1), "unknown-stencil"),
+])
+def test_lint_reports_structural_errors(tmp_path, mutate, check):
+    src = _tiny(tmp_path).read_text(encoding="utf-8")
+    bad = tmp_path / "bad.drawio"
+    bad.write_text(mutate(src), encoding="utf-8")
+    assert _findings(bad, "E", check), "expected an E %s finding" % check
+
+
+def test_lint_warns_on_background_and_small_font(tmp_path):
+    src = _tiny(tmp_path).read_text(encoding="utf-8")
+    bad = tmp_path / "bad.drawio"
+    bad.write_text(src.replace("pageWidth", 'background="#ffffff" pageWidth', 1)
+                   .replace('fontSize=16;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.dynamodb',
+                            'fontSize=8;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.dynamodb', 1),
+                   encoding="utf-8")
+    assert _findings(bad, "W", "structure")
+    assert _findings(bad, "W", "small-font")
+
+
+def test_lint_exit_code(tmp_path):
+    good = _tiny(tmp_path)
+    assert _py(SCRIPTS / "lint.py", good).returncode == 0
+    bad = tmp_path / "bad.drawio"
+    bad.write_text("<nope/>", encoding="utf-8")
+    assert _py(SCRIPTS / "lint.py", bad).returncode == 1
+
+
+# ------------------------------------------------------------------ lint: geometry
+def test_lint_flags_overlap_and_offpage(tmp_path):
+    d = Diagram(width=600, height=400)
+    d.service("a", "lambda", "AWS Lambda", 100, 100, C.COMPUTE)
+    d.service("b", "dynamodb", "Amazon DynamoDB", 110, 100, C.DATABASE)   # on top of a
+    d.service("c", "s3", "Amazon S3", 590, 100, C.STORAGE)                # off the page
+    out = tmp_path / "geo.drawio"
+    d.save(out)
+    assert _findings(out, "W", "overlap")
+    assert _findings(out, "E", "out-of-page")
+
+
+def test_lint_flags_edge_through_label(tmp_path):
+    d = Diagram(width=800, height=400)
+    d.service("a", "lambda", "AWS Lambda", 100, 100, C.COMPUTE)
+    d.service("m", "sqs", "Amazon SQS", 300, 100, C.APP_INT)              # label under m ...
+    d.service("b", "dynamodb", "Amazon DynamoDB", 500, 100, C.DATABASE)
+    d.edge("e", "a", "b", (0.5, 1), (0.5, 1), points=[(124, 170), (524, 170)])  # ... is crossed by this run
+    out = tmp_path / "edge.drawio"
+    d.save(out)
+    assert _findings(out, "W", "edge-crosses-label")
+
+
+def test_clean_diagram_has_no_E_or_W(tmp_path):
+    out = _tiny(tmp_path)
+    assert not _findings(out, "E") and not _findings(out, "W")
+
+
+def test_lint_flags_an_off_centre_arrowhead_and_an_edge_through_a_label_face(tmp_path):
+    d = Diagram(width=800, height=400)
+    d.service("a", "lambda", "AWS Lambda", 100, 100, C.COMPUTE)
+    d.service("b", "dynamodb", "Amazon DynamoDB", 500, 100, C.DATABASE)
+    d.edge("e1", "a", "b", (1, 0.5), (0, 0.25))                                   # a quarter down the face
+    d.edge("e2", "a", "b", (0.5, 1), (0.5, 1), points=[(124, 250), (524, 250)])   # out through a's label
+    out = tmp_path / "faces.drawio"
+    d.save(out)
+    assert [f for f in _findings(out, "W", "arrowhead-off-centre") if f[2].startswith("e1:")]
+    assert [f for f in _findings(out, "W", "edge-through-label-face") if f[2].startswith("e2:")]
+
+
+def test_lint_flags_a_label_across_a_border_and_text_overflow(tmp_path):
+    d = Diagram(width=800, height=500)
+    d.group("acct", "Production account", 100, 100, 400, 300, C.ACCOUNT, gricon="group_account")
+    # the glyph is inside the box, its long label runs out through the right border
+    d.service("s", "cloudwatch_2", "Amazon CloudWatch Synthetics", 440, 200, C.APP_INT)
+    d.text("t", "長い文章が続く。" * 12, 560, 60, 200, 20, fs=16)                     # many lines in a 20 px box
+    out = tmp_path / "border.drawio"
+    d.save(out)
+    assert [f for f in _findings(out, "W", "label-crosses-border") if f[2].startswith("s ")]
+    assert _findings(out, "W", "text-overflow")
+
+
+def test_lint_flags_a_badge_touching_a_label(tmp_path):
+    d = Diagram(width=600, height=400)
+    d.service("a", "lambda", "AWS Lambda", 200, 100, C.COMPUTE)
+    d.badge("b1", "1", 206, 175)                    # ~6 px under the label: reads as touching
+    out = tmp_path / "badge.drawio"
+    d.save(out)
+    assert _findings(out, "W", "badge-near-label")
+
+
+def test_lint_reports_twin_icons_and_a_shared_exit_as_information(tmp_path):
+    """Lint cannot tell a per-zone pair or a bus from a mistake, so it asks (I), not tells (W)."""
+    d = Diagram(width=900, height=520)
+    d.icon("n1", "nat_gateway", "NAT gateway", 100, 100, C.NETWORK)
+    d.icon("n2", "nat_gateway", "NAT gateway", 500, 100, C.NETWORK)
+    d.service("src", "lambda", "AWS Lambda", 100, 300, C.COMPUTE)
+    d.service("t1", "sqs", "Amazon SQS", 500, 250, C.APP_INT)
+    d.service("t2", "sns", "Amazon SNS", 500, 380, C.APP_INT)
+    d.edge("e1", "src", "t1", (1, 0.5), (0, 0.5), points=[(300, 324), (300, 274)])
+    d.edge("e2", "src", "t2", (1, 0.5), (0, 0.5), points=[(300, 324), (300, 404)])
+    out = tmp_path / "twins.drawio"
+    d.save(out)
+    assert _findings(out, "I", "icon-twin-labels")
+    assert _findings(out, "I", "edge-shared-exit")
+    assert not _findings(out, "W", "icon-twin-labels") and not _findings(out, "W", "edge-shared-exit")
+
+
+# ------------------------------------------------------------------ drawio_png
+def test_drawio_png_roundtrip(tmp_path):
+    from PIL import Image
+    src = _tiny(tmp_path)
+    png = tmp_path / "r.png"
+    Image.new("RGB", (64, 48), (255, 255, 255)).save(png)
+    xml = src.read_text(encoding="utf-8")
+    out = drawio_png.embed(png.read_bytes(), xml)
+    assert drawio_png.extract(out) == xml
+    (tmp_path / "r.drawio.png").write_bytes(out)
+    assert _py(SCRIPTS / "drawio_png.py", "--verify", tmp_path / "r.drawio.png").returncode == 0
+
+
+def test_lint_and_check_case_read_a_drawio_png(tmp_path):
+    """The .drawio.png is the only artifact, so everything downstream reads it."""
+    from PIL import Image
+    src = _tiny(tmp_path)
+    shot = tmp_path / "r.png"
+    Image.new("RGB", (64, 48), (255, 255, 255)).save(shot)
+    xml = src.read_text(encoding="utf-8")
+    packed = tmp_path / "r.drawio.png"
+    packed.write_bytes(drawio_png.embed(shot.read_bytes(), xml))
+    assert drawio_png.read_xml(packed) == xml
+    assert [f for f in lintmod.lint(packed) if f[0] in "EW"] == []
+    cells, page = check_case.load(packed)
+    assert check_case.check({"count": "lambda", "min": 1}, cells, page, packed, tmp_path)[0]
+
+
+def test_drawio_png_extract_writes_the_xml_back(tmp_path):
+    from PIL import Image
+    src = _tiny(tmp_path)
+    shot = tmp_path / "r.png"
+    Image.new("RGB", (64, 48), (255, 255, 255)).save(shot)
+    xml = src.read_text(encoding="utf-8")
+    packed = tmp_path / "r.drawio.png"
+    packed.write_bytes(drawio_png.embed(shot.read_bytes(), xml))
+    back = tmp_path / "back.drawio"
+    r = _py(SCRIPTS / "drawio_png.py", "--extract", packed, back)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert back.read_text(encoding="utf-8") == xml
+
+
+def test_read_xml_rejects_a_png_without_a_diagram(tmp_path):
+    from PIL import Image
+    shot = tmp_path / "plain.png"
+    Image.new("RGB", (8, 8), (255, 255, 255)).save(shot)
+    with pytest.raises(ValueError):
+        drawio_png.read_xml(shot)
+
+
+# ------------------------------------------------------------------ house rules
+def test_multi_az_box_is_told_apart_from_a_stage_box(tmp_path):
+    d = Diagram(width=600, height=400)
+    d.stage("st", "取り込み", 20, 20, 200, 120)
+    d.multi_az("mz", 260, 20, 200, 120)
+    out = tmp_path / "boxes.drawio"
+    d.save(out)
+    cells, _ = check_case.load(out)
+    kinds = {c.id: c.kind for c in cells}
+    assert kinds["st"] == "stage" and kinds["mz"] == "multi_az"
+
+
+def test_lint_subnet_rules(tmp_path):
+    """layout.md "Subnet tiers": one filled box per tier for the whole VPC, labelled by the tier."""
+    d = Diagram(width=1400, height=900)
+    d.group("vpc", "VPC<div>10.0.0.0/16</div>", 40, 40, 1300, 800, C.VPC, gricon="group_vpc2")
+    # a CIDR in the label and no fill: group() lets both through, subnet() would not
+    d.group("sn-cidr", "Public subnet<div>10.0.1.0/24</div>", 140, 200, 1080, 150, C.PUBLIC_SUBNET,
+            gricon="group_security_group")
+    # one box per zone: the same label twice in one VPC, each inside a single AZ box
+    d.subnet("sn-a", 140, 400, 420, 150, "app")
+    d.subnet("sn-c", 800, 400, 420, 150, "app")
+    d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", 100, 120, 500, 680)
+    d.az("az-c", "Availability Zone<div>ap-northeast-1c</div>", 760, 120, 500, 680)
+    out = tmp_path / "subnets.drawio"
+    d.save(out)
+    assert [f for f in _findings(out, "W", "subnet-cidr") if f[2].startswith("sn-cidr:")]
+    assert [f for f in _findings(out, "W", "subnet-unfilled") if f[2].startswith("sn-cidr:")]
+    assert _findings(out, "W", "subnet-tier")
+    per_az = {f[2].split(":")[0] for f in _findings(out, "W", "subnet-per-az")}
+    assert per_az == {"sn-a", "sn-c"}
+
+
+def test_lint_flags_a_load_balancer_outside_the_public_tier(tmp_path):
+    d = Diagram(width=1200, height=800)
+    d.group("vpc", "VPC", 40, 40, 1100, 700, C.VPC, gricon="group_vpc2")
+    d.subnet("sn-pub", 100, 120, 900, 200, "public")
+    d.service("alb", "elastic_load_balancing", "ALB", 500, 500, C.NETWORK)        # under the tier, not in it
+    out = tmp_path / "lb-out.drawio"
+    d.save(out)
+    assert _findings(out, "W", "lb-outside-subnet")
+    # internet-facing, but in the private tier
+    d2 = Diagram(width=1200, height=800)
+    d2.group("vpc", "VPC", 40, 40, 1100, 700, C.VPC, gricon="group_vpc2")
+    d2.subnet("sn-pub", 100, 120, 900, 200, "public")
+    d2.subnet("sn-app", 100, 360, 900, 260, "app")
+    d2.service("alb", "elastic_load_balancing", "ALB<div><i>インターネット向け</i></div>", 500, 470, C.NETWORK)
+    out2 = tmp_path / "lb-private.drawio"
+    d2.save(out2)
+    assert [f for f in _findings(out2, "W", "lb-outside-subnet") if "private subnet" in f[2]]
+
+
+def test_lint_flags_a_frame_that_restates_its_one_icon(tmp_path):
+    d = Diagram(width=800, height=600)
+    d.frame("f", "Amazon ECS service", 100, 100, 400, 300, C.COMPUTE, gricon="ecs_service")
+    d.service("s", "ecs", "Amazon ECS", 260, 220, C.COMPUTE)
+    out = tmp_path / "restates.drawio"
+    d.save(out)
+    assert _findings(out, "W", "frame-restates-icon")
+    # the same icon in a redundancy box is the house style, and passes
+    d2 = Diagram(width=800, height=600)
+    d2.multi_az("mz", 100, 100, 400, 300)
+    d2.service("s", "ecs", "Amazon ECS", 260, 220, C.COMPUTE)
+    out2 = tmp_path / "boxed.drawio"
+    d2.save(out2)
+    assert not _findings(out2, "W", "frame-restates-icon")
+
+
+def test_lint_leaves_a_callout_out_of_the_subnet_rules(tmp_path):
+    """A callout's text names subnets and CIDRs; it is not a subnet box."""
+    d = Diagram(width=900, height=600)
+    d.group("vpc", "VPC<div>10.0.0.0/16</div>", 40, 40, 800, 500, C.VPC, gricon="group_vpc2")
+    d.callout("co", "private subnet 10.0.10.0/24 からは NAT 経由で出る。", 100, 100, 340)
+    out = tmp_path / "callout.drawio"
+    d.save(out)
+    # the VPC here is deliberately oversized for a callout alone; the slack rule is another test's
+    assert [f for f in lintmod.lint(out) if f[0] in "EW" and f[1] not in ("loose-box", "page-margin")] == []
+
+
+def _endpoint_picture(tmp_path, grouped: bool):
+    """ECS in a VPC reaching S3, ECR and Bedrock to its right: an arrow each, or one box and one arrow."""
+    d = Diagram(width=1000, height=640)
+    d.group("vpc", "VPC<div>10.0.0.0/16</div>", 40, 40, 500, 560, C.VPC, gricon="group_vpc2")
+    d.service("ecs", "ecs", "Amazon ECS", 240, 296, C.COMPUTE)
+    if grouped:
+        d.stage("grp", "VPC エンドポイント経由", 640, 190, 240, 260)
+        for cid, shape, label, y, color in (("s3", "s3", "Amazon S3", 200, C.STORAGE),
+                                           ("ecr", "ecr", "Amazon ECR", 270, C.COMPUTE),
+                                           ("br", "bedrock", "Amazon Bedrock", 340, C.AIML)):
+            d.service(cid, shape, label, 736, y, color)
+        d.edge("e1", "ecs", "grp", (1, 0.5), (0, 0.5))
+    else:
+        for cid, shape, label, y, color in (("s3", "s3", "Amazon S3", 200, C.STORAGE),
+                                           ("ecr", "ecr", "Amazon ECR", 296, C.COMPUTE),
+                                           ("br", "bedrock", "Amazon Bedrock", 392, C.AIML)):
+            d.service(cid, shape, label, 700, y, color)
+            d.edge("e-" + cid, "ecs", cid, (1, 0.5), (0, 0.5), points=[(600, 320), (600, y + 24)])
+    out = tmp_path / ("grouped.drawio" if grouped else "fan.drawio")
+    d.save(out)
+    return out
+
+
+def test_lint_flags_an_arrow_per_regional_service_and_not_one_group_with_one_arrow(tmp_path):
+    """Three edges from one icon in a VPC to icons outside it, to its right: group them (layout.md)."""
+    fan = _endpoint_picture(tmp_path, grouped=False)
+    hits = _findings(fan, "W", "endpoint-fan-out")
+    assert hits and "ecs" in hits[0][2] and "s3" in hits[0][2]
+    assert not _findings(_endpoint_picture(tmp_path, grouped=True), "W", "endpoint-fan-out")
+
+
+def test_lint_leaves_two_edges_out_of_a_vpc_alone(tmp_path):
+    """Two services outside the VPC is not yet the old fan: only three or more is reported."""
+    d = Diagram(width=1000, height=500)
+    d.group("vpc", "VPC<div>10.0.0.0/16</div>", 40, 40, 500, 420, C.VPC, gricon="group_vpc2")
+    d.service("ecs", "ecs", "Amazon ECS", 240, 220, C.COMPUTE)
+    d.service("a", "s3", "Amazon S3", 700, 150, C.STORAGE)
+    d.service("b", "ecr", "Amazon ECR", 700, 300, C.COMPUTE)
+    d.edge("e1", "ecs", "a", (1, 0.5), (0, 0.5), points=[(600, 244), (600, 174)])
+    d.edge("e2", "ecs", "b", (1, 0.5), (0, 0.5), points=[(600, 244), (600, 324)])
+    out = tmp_path / "two.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "endpoint-fan-out")
+
+
+def test_label_to_the_right_leaves_the_bottom_face_for_one_straight_drop(tmp_path):
+    """The load balancer's picture: label_pos="right", one vertical edge, no edge-through-label-face."""
+    d = Diagram(width=800, height=600)
+    d.service("alb", "elastic_load_balancing", "ALB", 300, 100, C.NETWORK, label_pos="right")
+    d.service("ecs", "ecs", "Amazon ECS", 300, 320, C.COMPUTE)
+    d.edge("e1", "alb", "ecs", (0.5, 1), (0.5, 0))
+    out = tmp_path / "drop.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "edge-through-label-face")
+    # the same edge with the name under the glyph runs through its own label
+    d2 = Diagram(width=800, height=600)
+    d2.service("alb", "elastic_load_balancing", "ALB", 300, 100, C.NETWORK)
+    d2.service("ecs", "ecs", "Amazon ECS", 300, 320, C.COMPUTE)
+    d2.edge("e1", "alb", "ecs", (0.5, 1), (0.5, 0))
+    out2 = tmp_path / "drop-under.drawio"
+    d2.save(out2)
+    assert _findings(out2, "W", "edge-through-label-face")
+
+
+def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path):
+    """The reference picture keeps both house rules, not only the evals case that says so."""
+    drawio = tmp_path / "maz.drawio"
+    r = _py(SKILL / "examples" / "multi_az_alb_ecs_aurora.py", drawio, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cells, page = check_case.load(drawio)
+    by_id = {c.id: c for c in cells}
+    edges = [c for c in cells if c.kind == "edge"]
+    # check_case can name a builder box as one end of an edge
+    ok = lambda a: check_case.check(a, cells, page, drawio, tmp_path)[0]  # noqa: E731
+    assert ok({"edge": {"from": "ecs", "to": "stage"}, "min": 1, "max": 1})
+    assert ok({"edge": {"from": "ecs", "to": "s3"}, "min": 0, "max": 0})
+    to_group = [e for e in edges if by_id[e.tgt].kind == "stage"]
+    assert len(to_group) == 1 and to_group[0].style.get("exitX") == "1" and to_group[0].style.get("exitY") == "0.5"
+    assert to_group[0].style.get("entryX") == "0" and to_group[0].style.get("entryY") == "0.5"
+    assert not [c for c in cells if c.kind == "callout"]
+    drop = [e for e in edges if by_id[e.src].stencil == "elastic_load_balancing" and by_id[e.tgt].stencil == "ecs"]
+    assert len(drop) == 1
+    assert (drop[0].style.get("exitX"), drop[0].style.get("exitY")) == ("0.5", "1")
+    assert (drop[0].style.get("entryX"), drop[0].style.get("entryY")) == ("0.5", "0")
+    assert by_id[drop[0].src].style.get("labelPosition") == "right"
+    assert "<Array" not in drawio.read_text(encoding="utf-8").split('id="%s"' % drop[0].id)[1].split("</mxCell>")[0]
+
+
+def test_lint_does_not_treat_a_boundary_as_a_frame(tmp_path):
+    """Two identical per-zone icons inside a dashed ACCOUNT box are correct."""
+    d = Diagram(width=900, height=600)
+    d.group("acct", "Production account", 40, 40, 800, 500, C.ACCOUNT, gricon="group_account", dashed=1)
+    d.icon("n1", "nat_gateway", "NAT gateway", 200, 300, C.NETWORK)
+    d.icon("n2", "nat_gateway", "NAT gateway", 600, 300, C.NETWORK)
+    out = tmp_path / "acct.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "frame-twin-icons")
+
+
+def test_lint_flags_two_icons_in_a_redundancy_box(tmp_path):
+    d = Diagram(width=900, height=600)
+    d.multi_az("mz", 100, 100, 600, 300)
+    d.service("a", "ecs", "Amazon ECS", 200, 250, C.COMPUTE)
+    d.service("b", "rds", "Amazon RDS", 500, 250, C.DATABASE)   # different icons, still two
+    out = tmp_path / "two.drawio"
+    d.save(out)
+    assert _findings(out, "W", "multi-az-many-icons")
+
+
+def _pair(tmp_path, name, first, second=("dynamodb", "Amazon DynamoDB", C.DATABASE), form="service"):
+    """Two wired icons; `first` is (stencil, label, colour) drawn with `form`."""
+    d = Diagram(width=800, height=400)
+    draw = d.service if form == "service" else d.icon
+    draw("a", first[0], first[1], 100, 100, first[2])
+    d.service("b", second[0], second[1], 500, 100, second[2])
+    d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+    out = tmp_path / (name + ".drawio")
+    d.save(out)
+    return out
+
+
+def test_lint_names_the_current_stencil_for_a_superseded_one(tmp_path):
+    """The agent that drew QuickSight with `quicksight` and ACM with `certificate_manager`
+    got no warning, because both names are real. Every row of icons.md's superseded
+    table is one W naming its replacement."""
+    for old, new in lintmod.SUPERSEDED.items():
+        gric = old.startswith("group_")
+        d = Diagram(width=800, height=400)
+        if gric:
+            d.group("g", "Virtual private cloud", 100, 100, 300, 200, C.VPC, gricon=old)
+        else:
+            d.service("a", old, "Amazon X", 100, 100, C.SECURITY)
+            d.service("b", "dynamodb", "Amazon DynamoDB", 500, 100, C.DATABASE)
+            d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+        out = tmp_path / (old + ".drawio")
+        d.save(out)
+        hits = _findings(out, "W", "stencil-superseded")
+        assert hits and new in hits[0][2] and old in hits[0][2], (old, hits)
+    for current in set(lintmod.SUPERSEDED.values()):
+        assert current not in lintmod.SUPERSEDED
+    # the rows icons.md lists, and nothing it does not
+    assert {"quicksight", "certificate_manager", "certificate_manager_2", "cloudwatch", "group_vpc"}         == set(lintmod.SUPERSEDED)
+    icons_md = (SKILL / "reference" / "icons.md").read_text(encoding="utf-8")
+    for old, new in lintmod.SUPERSEDED.items():
+        assert "`%s`" % old in icons_md and "`%s`" % new in icons_md, (old, new)
+    ok = _tiny(tmp_path, "current", ("quick_suite", "Amazon Quick<div><i>可視化</i></div>", C.SECURITY, "service"))
+    assert not _findings(ok, "E") and not _findings(ok, "W")
+
+
+def test_lint_flags_a_line_art_name_drawn_as_a_service_tile(tmp_path):
+    """cloudfront_functions exists only as a resource icon; d.service() paints it on a
+    filled square, a form AWS never ships. d.icon() is right, and a name the registry
+    lists in both forms (certificate_manager_3 has a service entry) is left alone."""
+    wrong = _pair(tmp_path, "tile", ("cloudfront_functions", "CloudFront Function", C.NETWORK))
+    hits = _findings(wrong, "W", "resource-as-service")
+    assert hits and "cloudfront_functions" in hits[0][2] and "d.icon()" in hits[0][2]
+    right = _tiny(tmp_path, "lineart", ("cloudfront_functions", "CloudFront Function<div><i>書き換え</i></div>", C.NETWORK, "icon"))
+    assert not _findings(right, "E") and not _findings(right, "W")
+    both = _tiny(tmp_path, "both", ("certificate_manager_3", "AWS Certificate Manager<div><i>証明書</i></div>", C.SECURITY, "service"))
+    assert not _findings(both, "E") and not _findings(both, "W")
+
+
+def test_lint_lists_an_icon_no_edge_touches_but_not_a_nat_gateway(tmp_path):
+    d = Diagram(width=1000, height=500)
+    d.service("a", "lambda", "AWS Lambda", 100, 100, C.COMPUTE)
+    d.service("b", "dynamodb", "Amazon DynamoDB", 500, 100, C.DATABASE)
+    d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+    d.service("cache", "elasticache", "Amazon ElastiCache", 100, 300, C.DATABASE)    # the request relates it to Lambda
+    d.icon("nat", "nat_gateway", "NAT gateway", 500, 300, C.NETWORK)                 # placed, not wired
+    d.stage("st", "VPC エンドポイント経由", 700, 60, 200, 200)
+    d.service("ecr", "ecr", "Amazon ECR", 776, 100, C.COMPUTE)                       # wired through its box
+    d.edge("e2", "b", "st", (1, 0.5), (0, 0.5))
+    out = tmp_path / "unwired.drawio"
+    d.save(out)
+    hits = _findings(out, "I", "icon-unwired")
+    assert [h[2].split()[0] for h in hits] == ["cache"], hits
+    assert not _findings(out, "W", "icon-unwired") and not _findings(out, "E")
+    assert not _findings(_tiny(tmp_path), None, "icon-unwired")
+
+
+def test_check_case_reads_an_edge_into_a_redundancy_box_as_an_edge_into_its_icon(tmp_path):
+    """When the ECS icon's four faces are taken the pipeline's arrow ends on its
+    multi_az() box (layout.md, "When a node's faces are full"); the assertion
+    `codepipeline -> ecs` must still find it. A box holding two icons stands for neither."""
+    d = Diagram(width=900, height=500)
+    d.service("pipe", "codepipeline", "AWS CodePipeline", 100, 300, C.APP_INT)
+    d.multi_az("mz", 400, 200, 340, 200, label_bottom=True)
+    d.service("svc", "ecs", "Amazon ECS", 546, 250, C.COMPUTE)
+    d.edge("e1", "pipe", "mz", (1, 0.5), (0, 0.5))
+    out = tmp_path / "box.drawio"
+    d.save(out)
+    cells, page = check_case.load(out)
+    ok = lambda spec: check_case.check({"edge": spec, "min": 1}, cells, page, out, None)[0]  # noqa: E731
+    assert ok({"from": "codepipeline", "to": "ecs"})
+    assert ok({"from": "codepipeline", "to": "multi_az"})
+    assert not ok({"from": "codepipeline", "to": "dynamodb"})
+    assert not ok({"from": "ecs", "to": "codepipeline"})
+    assert ok({"from": "ecs", "to": "codepipeline", "undirected": True})
+    assert not _findings(out, "W", "arrowhead-off-centre")                      # the box's face centre
+    d.service("db", "rds", "Amazon RDS", 640, 250, C.DATABASE)                  # a second icon in the box
+    out2 = tmp_path / "box2.drawio"
+    d.save(out2)
+    cells, page = check_case.load(out2)
+    assert not ok({"from": "codepipeline", "to": "ecs"})
+
+
+def test_az_label_bottom_moves_the_label_to_the_bottom_border(tmp_path):
+    d = Diagram(width=900, height=600)
+    d.az("az", "Availability Zone<div>ap-northeast-1c</div>", 100, 100, 400, 300, label_bottom=True)
+    out = tmp_path / "az.drawio"
+    d.save(out)
+    xml = out.read_text(encoding="utf-8")
+    assert "verticalAlign=bottom" in xml
+
+
+def test_lint_flags_slack_around_the_drawing_and_inside_a_box(tmp_path):
+    """layout.md "Margins": the page hugs the drawing, a boundary hugs its contents."""
+    d = Diagram(width=1600, height=900, panel_x=1200, panel_w=400)
+    d.title("テスト図", "余白の多い図。")
+    d.group("cloud", "AWS Cloud", 40, 190, 1000, 600, C.LINE, gricon="group_aws_cloud")   # 110 px of page under it, 160 before the panel
+    d.service("a", "lambda", "AWS Lambda", 400, 400, C.COMPUTE)                            # 300 px from the Cloud's left border
+    out = tmp_path / "slack.drawio"
+    d.save(out)
+    assert _findings(out, "W", "page-margin")
+    assert _findings(out, "W", "loose-box")
+    tight = _tiny(tmp_path)
+    assert not _findings(tight, "W", "page-margin") and not _findings(tight, "W", "loose-box")
+
+
+def test_lint_slack_rule_spares_the_grid_boxes(tmp_path):
+    """A subnet tier is as wide as the AZ columns and a redundancy box as wide as
+    the corridor rule says, so neither is measured sideways."""
+    d = Diagram(width=1240, height=520)
+    d.title("テスト図")
+    d.subnet("sn", 40, 190, 1160, 300, "app")
+    d.multi_az("mz", 470, 250, 300, 200)        # 126 px of air beside the one icon, by design
+    d.service("s", "ecs", "Amazon ECS", 596, 310, C.COMPUTE)
+    out = tmp_path / "grid.drawio"
+    d.save(out)
+    assert not [f for f in _findings(out, "W", "loose-box") if f[2].startswith(("sn:", "mz:"))]
+    assert not _findings(out, "W", "page-margin")
+
+
+def test_render_refuses_to_write_a_drawio_png(tmp_path):
+    src = _tiny(tmp_path)
+    r = _py(SCRIPTS / "render.py", src, "-o", tmp_path / "trap.drawio.png")
+    assert r.returncode != 0 and "no diagram inside it" in (r.stdout + r.stderr)
+
+
+def test_lint_flags_twin_icons_in_a_redundancy_box(tmp_path):
+    d = Diagram(width=900, height=600)
+    d.multi_az("mz", 100, 100, 600, 300)
+    d.service("a", "ecs", "Amazon ECS", 200, 250, C.COMPUTE)     # one per zone:
+    d.service("b", "ecs", "Amazon ECS", 500, 250, C.COMPUTE)     # exactly what the box replaces
+    out = tmp_path / "twins.drawio"
+    d.save(out)
+    assert _findings(out, "W", "frame-twin-icons")
+
+
+# ------------------------------------------------------------------ build.py (no rendering)
+_GENERATOR = '''import sys
+{path_line}
+from awsdiagram import C, Diagram
+d = Diagram(width=600, height=300)
+d.service("a", "lambda", "AWS Lambda", {x}, 100, C.COMPUTE)
+{save}
+'''
+
+
+def _generator(tmp_path: Path, name: str, path_line="", x=100, save="d.save(sys.argv[1])") -> Path:
+    gen = tmp_path / (name + ".py")
+    gen.write_text(_GENERATOR.format(path_line=path_line, x=x, save=save), encoding="utf-8")
+    return gen
+
+
+def test_build_needs_no_sys_path_line_and_ends_with_the_lint_verdict(tmp_path):
+    """SKILL.md step 4: a generator imports the builder without a path of its own."""
+    r = _py(SCRIPTS / "build.py", _generator(tmp_path, "plain"), "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "== lint" in r.stdout and "NOTE:" not in r.stdout
+    # the page is far bigger than one icon, so lint has W to report, and says so last
+    last = r.stdout.strip().splitlines()[-1]
+    assert last.startswith("NOT CLEAN") and "NOT ready to hand over" in last
+
+
+def test_a_generator_run_on_its_own_leaves_no_drawio_behind(tmp_path):
+    """`python <name>.py` used to write <name>.drawio into the working
+    directory through a default path copied from the examples, and nothing removed it.
+    d.save() writes only where build.py points it; alone, it names the command."""
+    for example in EXAMPLES:
+        text = example.read_text(encoding="utf-8")
+        assert text.rstrip().splitlines()[-1].startswith("d.save()"), example.name
+        assert not re.search(r'["\'][\w-]+\.drawio["\']', text), "%s names a .drawio to write" % example.name
+    gen = _generator(tmp_path, "alone", path_line="sys.path.insert(0, %r)" % str(SCRIPTS), save="d.save()")
+    r = _py(gen, cwd=tmp_path)
+    assert r.returncode != 0 and "build.py" in r.stderr and "alone.py" in r.stderr
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["alone.py"]
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only", cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not list(tmp_path.glob("*.drawio"))
+
+
+def test_build_says_nothing_extra_about_a_clean_example():
+    """A shipped example has no W and its sys.path line points at this very
+    builder, so neither NOT CLEAN nor a NOTE appears."""
+    r = _py(SCRIPTS / "build.py", SKILL / "examples" / "serverless_api.py", "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "NOT CLEAN" not in r.stdout and "NOTE:" not in r.stdout
+
+
+_STALE_BUILDER = 'raise ImportError("a stale copy of the builder was imported")\n'
+
+
+def test_build_uses_its_own_builder_over_a_versioned_path(tmp_path):
+    """An older generator points sys.path at another copy of the builder (a
+    plugin cache directory of an earlier release); build.py still builds with
+    its own and names the line to delete."""
+    old = tmp_path / "old-release"
+    old.mkdir()
+    (old / "awsdiagram.py").write_text(_STALE_BUILDER, encoding="utf-8")
+    gen = _generator(tmp_path, "pinned", path_line="sys.path.insert(0, %r)" % str(old))
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "NOTE:" in r.stdout and "old-release" in r.stdout
+
+
+def test_build_ignores_a_copy_of_the_builder_beside_the_generator(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "awsdiagram.py").write_text(_STALE_BUILDER, encoding="utf-8")
+    r = _py(SCRIPTS / "build.py", _generator(work, "beside"), "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "NOTE:" in r.stdout and "beside it" in r.stdout
+
+
+def test_build_names_a_sys_path_line_to_a_version_that_is_gone(tmp_path):
+    gone = tmp_path / "plugins" / "cache" / "aws-koseizu" / "1.0.0" / "skills" / "draw" / "scripts"
+    gen = _generator(tmp_path, "gone", path_line="sys.path.insert(0, %r)" % str(gone))
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "NOTE:" in r.stdout and "does not exist" in r.stdout
+
+
+def test_build_keeps_the_generator_directory_on_sys_path(tmp_path):
+    """`python <generator>` lets it import a helper module beside it; so does build.py."""
+    (tmp_path / "helper.py").write_text("X = 100\n", encoding="utf-8")
+    gen = _generator(tmp_path, "uses-helper", path_line="from helper import X")
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_build_stops_on_an_E_and_on_a_generator_that_writes_nothing(tmp_path):
+    off_page = _generator(tmp_path, "offpage", x=590)        # the glyph runs off the 600 px page: E out-of-page
+    r = _py(SCRIPTS / "build.py", off_page)
+    assert r.returncode != 0 and "lint reported an E" in r.stdout + r.stderr
+    assert not (tmp_path / "offpage.drawio.png").exists()
+    silent = _generator(tmp_path, "silent", save="pass")
+    r = _py(SCRIPTS / "build.py", silent, "--lint-only")
+    assert r.returncode != 0 and "wrote no diagram" in r.stdout + r.stderr
+
+
+# ------------------------------------------------------------------ check_case itself
+def test_check_case_vocabulary(tmp_path):
+    src = _tiny(tmp_path)
+    cells, page = check_case.load(src)
+    ok = lambda a: check_case.check(a, cells, page, src, tmp_path)[0]  # noqa: E731
+    assert ok({"lint": "clean"})
+    assert ok({"count": "lambda", "min": 1, "max": 1})
+    assert not ok({"count": "lambda", "min": 2})
+    assert ok({"count": "group_region", "form": "group", "min": 1})
+    assert ok({"inside": "lambda", "of": "group_region"})
+    assert ok({"inside": "lambda", "of": ["group_vpc", "group_region"]})
+    # by label text: the main (first) label line, for something no stencil names
+    assert ok({"inside_text": "AWS Lambda", "of": "group_region"})
+    assert not ok({"outside_text": "AWS Lambda", "of": "group_region"})
+    assert not ok({"inside_text": "no such label", "of": "group_region"})   # nothing matches: not a pass
+    assert not ok({"outside": "lambda", "of": "group_aws_cloud"})
+    assert ok({"edge": {"from": "lambda", "to": "dynamodb", "dashed": False}, "min": 1})
+    assert not ok({"edge": {"from": "lambda", "to": "dynamodb", "dashed": True}, "min": 1})
+    assert not ok({"edge": {"from": "dynamodb", "to": "lambda"}, "min": 1})
+    assert ok({"edge": {"from": "dynamodb", "to": "lambda", "undirected": True}, "min": 1})
+    assert ok({"labels_english": True})
+    assert ok({"prose": "ja"})
+    assert not ok({"prose": "en"})
+    assert ok({"steps": {"min": 1, "max": 1}})
+    assert ok({"no_branding": True})
+    assert ok({"no_text_matching": r"\b\d{12}\b"})
+    assert ok({"text_matching": "DynamoDB", "min": 1})
+    assert ok({"role_italic": "lambda", "min": 1})
+    assert ok({"files": ["*.drawio"]})
+    assert not ok({"files": ["*.drawio.png"]})
+    assert ok({"page": {"min_w": 1000, "max_w": 1300}})
+
+
+def test_check_case_catches_japanese_in_service_label(tmp_path):
+    d = Diagram(width=600, height=400)
+    d.service("a", "ecs", "Amazon ECS サービス", 100, 100, C.COMPUTE)
+    out = tmp_path / "ja.drawio"
+    d.save(out)
+    cells, page = check_case.load(out)
+    assert not check_case.check({"labels_english": True}, cells, page, out, None)[0]
+
+
+def test_check_case_catches_branding(tmp_path):
+    d = Diagram(width=600, height=400)
+    d.group("c", "AWS Cloud", 20, 20, 500, 300, C.LINE, gricon="group_aws_cloud_alt")
+    d.footer("AWS Reference Architecture")
+    out = tmp_path / "brand.drawio"
+    d.save(out)
+    cells, page = check_case.load(out)
+    ok, msg = check_case.check({"no_branding": True}, cells, page, out, None)
+    assert not ok and "group_aws_cloud_alt" in msg and "Reference Architecture" in msg
+    # lint reports the same two things, so a branded diagram is NOT CLEAN before any case judges it
+    hits = " ".join(f[2] for f in _findings(out, "W", "branding"))
+    assert "group_aws_cloud_alt" in hits and "Reference Architecture" in hits
+
+
+def test_lint_flags_a_disclaimer_an_account_id_and_an_arn(tmp_path):
+    """What used to be prose in SKILL.md: no disclaimer under the drawing, no real identifiers."""
+    def build(name, account_label, note):
+        d = Diagram(width=900, height=500)
+        d.group("acct", account_label, 40, 40, 820, 380, C.ACCOUNT, gricon="group_account")
+        d.service("ecs", "ecs", "Amazon ECS", 400, 200, C.COMPUTE)
+        d.text("t", note, 40, 440, 800, 28)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return out
+    out = build("ids", "Production account 123456789012", "role: arn:aws:iam::role/deploy")
+    assert {f[2].split(":")[0] for f in _findings(out, "W", "account-id")} == {"acct", "t"}
+    assert _findings(build("disc", "Production account", "この図は AWS の公式発行物ではありません。"), "W", "branding")
+    out = build("ok", "Production account", "10.0.0.0/16、2026-11-27、12 個のタスク")
+    assert not _findings(out, "W", "account-id") and not _findings(out, "W", "branding")
+
+
+def test_lint_flags_a_hand_made_stage_box(tmp_path):
+    """Seen in L2 (iot-streaming-stages): the fourth stage box drawn with group() and a
+    left-aligned label, so that an edge could enter through the top centre."""
+    def build(by_hand: bool):
+        d = Diagram(width=900, height=500)
+        if by_hand:
+            d.group("viz", "可視化", 300, 100, 300, 260, C.STAGE, dashed=1, dash="3 3", align="left")
+        else:
+            d.stage("viz", "可視化", 300, 100, 300, 260)
+        d.multi_az("mz", 80, 100, 160, 260)                      # grey and dashed too, label centred
+        d.service("qs", "quick_suite", "Amazon QuickSight", 410, 200, C.NETWORK)
+        out = tmp_path / ("stage-%s.drawio" % by_hand)
+        d.save(out)
+        return out
+    assert [f[2].split(":")[0] for f in _findings(build(True), "W", "stage-form")] == ["viz"]
+    assert not _findings(build(False), None, "stage-form")
+
+
+def test_lint_flags_an_agentcore_icon_inside_a_tile(tmp_path):
+    """An AgentCore capability is a plain icon: a tile() around it is W agentcore-in-tile; a tile
+    around anything else, and an AgentCore icon with no box, are not."""
+    def build(name, icon, boxed):
+        d = Diagram(width=900, height=400)
+        if boxed:
+            d.tile("tl", "実行環境", 300, 100, 200, 180)
+        d.service("ac", icon, "AgentCore Runtime", 376, 160, C.AIML)
+        out = tmp_path / ("tile-%s.drawio" % name)
+        d.save(out)
+        return out
+    assert [f[2].split(":")[0] for f in _findings(build("hit", "bedrock_agentcore", True), "W", "agentcore-in-tile")] == ["tl"]
+    assert not _findings(build("plain", "bedrock_agentcore", False), None, "agentcore-in-tile")
+    assert not _findings(build("other", "bedrock", True), None, "agentcore-in-tile")
+
+
+def test_lint_flags_what_is_not_on_aws_inside_the_aws_cloud(tmp_path):
+    """A Corporate data center box or an on-premises server glyph never sits inside AWS Cloud."""
+    def build(inside: bool):
+        d = Diagram(width=1200, height=500)
+        d.group("cloud", "AWS Cloud", 40, 40, 700, 420, C.LINE, gricon="group_aws_cloud")
+        d.service("fn", "lambda", "AWS Lambda", 200, 220, C.COMPUTE)
+        x = 420 if inside else 820
+        d.group("dc", "Corporate data center", x, 120, 260, 240, C.ONPREM, gricon="group_corporate_data_center")
+        d.icon("api", "traditional_server", "社内 API", x + 106, 220, C.DARK)
+        d.edge("e1", "fn", "api", (1, 0.5), (0, 0.5))
+        out = tmp_path / ("onprem-%s.drawio" % inside)
+        d.save(out)
+        return out
+    assert {f[2].split()[0] for f in _findings(build(True), "W", "onprem-in-cloud")} == {"dc", "api"}
+    assert not _findings(build(False), "W", "onprem-in-cloud")
+
+
+# ------------------------------------------------------------------ release metadata
+def test_versions_agree_across_manifests_and_changelog():
+    """plugin.json, marketplace.json and the newest CHANGELOG section name the
+    same semantic version (docs/versioning.md). release.yml runs the same check
+    against the tag before it publishes a GitHub Release."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import release_notes
+    body = release_notes.check()
+    assert body.strip(), "the newest CHANGELOG section is empty"
+    v = release_notes.versions()
+    assert v["plugin.json"] == v["marketplace.json"]
+    with pytest.raises(SystemExit, match="does not match"):
+        release_notes.check("v999.0.0")
+
+
+def _three_icons(tmp_path, wire, name="edges"):
+    """Cloud > Region > a, b on one row and c, d on a row below; `wire(d)` adds the edges."""
+    d = Diagram(width=1500, height=760, panel_x=1160, panel_w=340)
+    d.title("テスト図", "小さな図。")
+    d.group("cloud", "AWS Cloud", 40, 190, 1060, 510, C.LINE, gricon="group_aws_cloud")
+    d.group("region", "Region ap-northeast-1", 100, 240, 960, 420, C.REGION, gricon="group_region",
+            dashed=1, dash="3 1")
+    d.service("a", "lambda", "AWS Lambda", 200, 330, C.COMPUTE)
+    d.service("b", "sqs", "Amazon SQS", 900, 330, C.APP_INT)
+    d.service("c", "lambda", "AWS Lambda", 200, 530, C.COMPUTE)
+    d.service("d", "dynamodb", "Amazon DynamoDB", 900, 530, C.DATABASE)
+    wire(d)
+    d.steps(["手順。"])
+    out = tmp_path / (name + ".drawio")
+    d.save(out)
+    return out
+
+
+def test_lint_reports_edges_drawn_on_top_of_each_other(tmp_path):
+    def wire(d):
+        d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+        # c -> d is routed up onto the a -> b row: 400 px of two unrelated lines as one
+        d.edge("e2", "c", "d", (1, 0.5), (0, 0.5), points=[(300, 354), (800, 354)])
+    hits = _findings(_three_icons(tmp_path, wire), "W", "edge-overlap")
+    assert len(hits) == 1 and "e1 and e2" in hits[0][2]
+
+
+def test_lint_allows_a_shared_trunk_from_one_source(tmp_path):
+    def wire(d):
+        d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+        d.edge("e2", "a", "d", (1, 0.5), (0, 0.5), points=[(600, 354), (600, 554)])
+    out = _three_icons(tmp_path, wire)
+    assert not _findings(out, "W", "edge-overlap")
+    assert _findings(out, "I", "edge-shared-exit")
+
+
+def test_lint_grades_parallel_edges_by_their_gap(tmp_path):
+    def wire(gap):
+        def f(d):
+            d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+            d.edge("e2", "c", "d", (1, 0.5), (0, 0.5), points=[(300, 354 + gap), (800, 354 + gap)])
+        return f
+    for gap, level in ((5, "W"), (12, "I"), (30, None)):
+        out = _three_icons(tmp_path, wire(gap), "gap%d" % gap)
+        got = _findings(out, check="edge-parallel-close")
+        assert [f[0] for f in got] == ([level] if level else []), (gap, got)
+
+
+def test_icon_on_a_border_masks_the_line_behind_it(tmp_path):
+    """An internet gateway sits ON the VPC border: the border must stop at the
+    glyph and at the label, not run through them. An icon inside the box, or
+    outside every box, is left alone."""
+    d = Diagram(width=1300, height=560, panel_x=960, panel_w=340)
+    d.group("vpc", "VPC", 300, 240, 500, 220, C.VPC, gricon="group_vpc2")
+    d.icon("igw", "internet_gateway", "internet<div>gateway</div>", 276, 330, C.NETWORK)
+    d.icon("nat", "nat_gateway", "NAT gateway", 500, 330, C.NETWORK)
+    d.service("r53", "route_53", "Amazon Route 53", 100, 330, C.NETWORK)
+    xml = d.to_xml()
+
+    def style(cid):
+        return re.search(r'<mxCell id="%s" [^>]*style="([^"]*)"' % cid, xml).group(1)
+    assert "labelBackgroundColor=default" in style("igw")
+    assert 'id="igw-disc"' in xml and xml.index('id="igw-disc"') < xml.index('id="igw"')
+    for cid in ("nat", "r53"):
+        assert "labelBackgroundColor" not in style(cid) and 'id="%s-disc"' % cid not in xml
+    out = tmp_path / "igw.drawio"
+    d.save(out)
+    note = [f for f in lintmod.lint(out) if f[1] == "label-crosses-border"]
+    assert len(note) == 1 and note[0][0] == "I" and "masked" in note[0][2]
+
+
+def test_icon_on_a_border_is_left_alone_where_a_mask_would_show(tmp_path):
+    """The mask is the page colour: on a tinted subnet it would be a white
+    patch. And it can only cover a border that is already drawn - lint says so
+    when the generator drew the icon first."""
+    d = Diagram(width=1300, height=560, panel_x=960, panel_w=340)
+    d.group("vpc", "VPC", 200, 200, 700, 300, C.VPC, gricon="group_vpc2")
+    d.subnet("pub", 300, 260, 500, 200, "public")
+    d.icon("nat", "nat_gateway", "NAT gateway", 276, 330, C.NETWORK)       # on the tinted subnet's border
+    d.service("alb", "elastic_load_balancing", "ALB", 876, 330, C.NETWORK)  # a service square on the VPC border
+    xml = d.to_xml()
+    assert 'id="nat-disc"' not in xml and "labelBackgroundColor=default" not in re.search(
+        r'<mxCell id="nat" [^>]*style="([^"]*)"', xml).group(1)
+    assert "labelBackgroundColor=default" in re.search(r'<mxCell id="alb" [^>]*style="([^"]*)"', xml).group(1)
+    assert 'id="alb-disc"' not in xml, "a filled square needs no disc"
+
+    late = Diagram(width=1300, height=560, panel_x=960, panel_w=340)
+    late.icon("igw", "internet_gateway", "internet<div>gateway</div>", 276, 330, C.NETWORK)
+    late.group("vpc", "VPC", 300, 240, 500, 220, C.VPC, gricon="group_vpc2")
+    out = tmp_path / "late.drawio"
+    late.save(out)
+    note = [f for f in lintmod.lint(out) if f[1] == "label-crosses-border"]
+    assert len(note) == 1 and "AFTER" in note[0][2]
+
+
+def test_lint_does_not_report_a_fan_in_that_shares_its_way_in(tmp_path):
+    def wire(d):
+        d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))
+        d.edge("e2", "c", "b", (1, 0.5), (0, 0.5), points=[(600, 554), (600, 354)])
+    assert not _findings(_three_icons(tmp_path, wire), "W", "edge-overlap")
+
+
+def test_endpoint_fan_out_ignores_targets_that_are_not_regional_services(tmp_path):
+    """Three edges out of a VPC to its right are only the old arrow-per-service
+    picture when they end on service squares in no boundary of their own -
+    not on people in a data-center box."""
+    d = Diagram(width=1700, height=700, panel_x=1340, panel_w=360)
+    d.title("テスト図", "小さな図。")
+    d.group("cloud", "AWS Cloud", 40, 190, 800, 450, C.LINE, gricon="group_aws_cloud")
+    d.group("vpc", "VPC", 100, 260, 400, 340, C.VPC, gricon="group_vpc2")
+    d.service("app", "ecs", "Amazon ECS", 276, 400, C.COMPUTE)
+    d.group("dc", "Corporate data center", 900, 190, 380, 450, C.ONPREM, gricon="group_corporate_data_center")
+    for i, y in enumerate((270, 400, 530)):
+        d.icon("u%d" % i, "users", "利用者", 1100, y, C.LINE)
+        d.edge("e%d" % i, "app", "u%d" % i, (1, 0.25 + 0.25 * i), (0, 0.5))
+    d.steps(["手順。"])
+    out = tmp_path / "onprem.drawio"
+    d.save(out)
+    assert not _findings(out, check="endpoint-fan-out")
+
+
+def test_docs_state_the_same_pillow_floor_as_requirements():
+    """SKILL.md, the README and docs/versioning.md each tell the reader which
+    Pillow to install; skills/draw/scripts/requirements.txt is the one pip reads."""
+    floor = re.search(r"^pillow>=(\S+)", (SCRIPTS / "requirements.txt").read_text(encoding="utf-8"), re.M).group(1)
+    for doc in (SKILL / "SKILL.md", ROOT / "README.md", ROOT / "docs" / "versioning.md"):
+        stated = set(re.findall(r"pillow>=([0-9][0-9.]*[0-9])", doc.read_text(encoding="utf-8")))
+        assert stated == {floor}, "%s says pillow>=%s, requirements.txt says %s" % (doc.name, sorted(stated), floor)
+
+
+# ------------------------------------------------------------------ the pinned draw.io release
+def test_render_refuses_a_download_with_the_wrong_hash(tmp_path, monkeypatch):
+    import io
+    import render
+    monkeypatch.setattr(render.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"not the viewer"))
+    rel, local, want = render.ASSETS[0]
+    why = render.fetch(rel, tmp_path / local, want)
+    assert why and "SHA-256" in why and all(base % render.DRAWIO_VERSION in why for base in render.ASSET_BASES)
+    assert list(tmp_path.iterdir()) == [], "a rejected download must leave nothing in the cache"
+    monkeypatch.setenv("AWSDIAGRAM_CACHE", str(tmp_path))
+    assert render.assets() is None, "no cache and no good download means render online, not from a bad file"
+
+
+def test_render_keeps_a_stale_cache_when_the_pin_cannot_be_fetched(tmp_path, monkeypatch, capsys):
+    import render
+
+    def offline(*a, **k):
+        raise OSError("no network")
+    monkeypatch.setattr(render.urllib.request, "urlopen", offline)
+    monkeypatch.setenv("AWSDIAGRAM_CACHE", str(tmp_path))
+    for _rel, local, _want in render.ASSETS:
+        (tmp_path / local).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / local).write_bytes(b"an older viewer")
+        (tmp_path / local).write_bytes(b"an older viewer " * 10000)
+    assert render.assets() == (tmp_path / render.ASSETS[0][1], (tmp_path / render.ASSETS[1][1]).parent)
+    assert "WARNING" in capsys.readouterr().out
+    (tmp_path / render.ASSETS[0][1]).write_bytes(b"")      # a stub is not a viewer: render online instead
+    assert render.assets() is None
+
+
+@pytest.mark.skipif(not RENDER, reason="needs the viewer cache (AWSDIAGRAM_TEST_RENDER=1)")
+def test_pinned_stencils_are_all_in_the_registry():
+    """save() only admits names from reference/aws4-shapes.json, so the registry
+    must know every stencil the pinned draw.io release draws."""
+    import render
+    local = render.assets()
+    assert local, "the pinned draw.io release could not be cached"
+    xml = (local[1] / "aws4.xml").read_text(encoding="utf-8")
+    names = {n.lower().replace(" ", "_") for n in re.findall(r'<shape[^>]*\bname="([^"]+)"', xml)}
+    assert not names - Diagram.registry()
+
+
+def test_build_check_reports_the_environment():
+    r = _py(SCRIPTS / "build.py", "--check")
+    assert "python" in r.stdout and "pillow" in r.stdout and "browser" in r.stdout, r.stdout + r.stderr
+    assert r.stdout.strip().splitlines()[-1].startswith("ready" if r.returncode == 0 else "NOT READY")
+    r = _py(SCRIPTS / "build.py")
+    assert r.returncode == 2 and "--check" in r.stderr
+
+
+# ------------------------------------------------------------------ examples: the shipped generators
+CASES_BY_EXAMPLE = {e["example"]: e for e in EVALS["evals"] if e.get("example")}
+
+
+def test_every_example_has_a_case():
+    missing = [p.name for p in EXAMPLES if p.name not in CASES_BY_EXAMPLE]
+    assert not missing, "examples without an evals.json case: %s" % missing
+    ghosts = [n for n in CASES_BY_EXAMPLE if not (SKILL / "examples" / n).exists()]
+    assert not ghosts, "evals.json names examples that do not exist: %s" % ghosts
+
+
+def test_every_case_uses_known_assertions():
+    known = {"lint", "count", "count_box", "inside", "outside", "inside_text", "outside_text", "edge",
+             "labels_english", "prose", "plain",
+             "steps", "no_branding", "no_text_matching", "text_matching", "role_italic", "files",
+             "drawio_png", "page", "no_files", "generator_matching", "no_generator_matching",
+             *check_case.RUN_CONTEXT}
+    for e in EVALS["evals"]:
+        for a in e.get("assertions", []):
+            assert known & set(a), "%s: unknown assertion %s" % (e["id"], a)
+
+
+def test_every_case_is_well_formed():
+    """What tools/run_evals.py and tools/pr_renders.py rely on, checked without running an agent."""
+    ids = [e["id"] for e in EVALS["evals"]]
+    assert len(ids) == len(set(ids)), "duplicate case ids"
+    readme = (ROOT / "tests" / "README.md").read_text(encoding="utf-8")
+    for e in EVALS["evals"]:
+        cid = e["id"]
+        assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", cid), cid          # a directory name and a table cell
+        assert e.get("query", "").strip() and e.get("category") and e.get("assertions"), cid
+        assert e.get("expected_behavior") and e.get("human_review"), cid
+        assert "| `%s` |" % cid in readme, "%s is missing from the scenario table in tests/README.md" % cid
+        assert e.get("expect") in (None, "no_diagram"), cid
+        for a in e["assertions"]:                                        # every regex compiles
+            for key in ("text_matching", "no_text_matching", "inside_text", "outside_text", "generator_matching",
+                        "no_generator_matching", "answer_matching", "no_answer_matching", "handover_matching",
+                        "no_handover_matching"):
+                if key in a:
+                    re.compile(a[key])
+            if "edge" in a and "label_matches" in a["edge"]:
+                re.compile(a["edge"]["label_matches"])
+            if "max" in a:
+                assert a.get("min", 1) <= a["max"], "%s: %s can never hold" % (cid, a)
+        for example, dest in (e.get("setup") or {}).get("build", {}).items():
+            assert (SKILL / "examples" / example).is_file(), "%s: setup names a missing example %s" % (cid, example)
+            assert dest.endswith(".py") and not Path(dest).is_absolute() and ".." not in Path(dest).parts, cid
+            # the request has to name the diagram the setup builds, or the agent has nothing to revise
+            assert dest[:-3] + ".drawio.png" in e["query"], "%s: the query does not name %s" % (cid, dest)
+        for fixture, dest in (e.get("setup") or {}).get("copy", {}).items():
+            assert (ROOT / "tests" / "fixtures" / fixture).exists(), "%s: setup names a missing fixture %s" % (cid, fixture)
+            assert not Path(dest).is_absolute() and ".." not in Path(dest).parts, cid
+        if e.get("expect") == "no_diagram":
+            # nothing is drawn, so only what the run itself recorded can be asserted
+            for a in e["assertions"]:
+                assert set(a) & ({"no_files"} | set(check_case.RUN_CONTEXT)), "%s: %s needs a diagram" % (cid, a)
+            assert not e.get("example") and not (e.get("setup") or {}).get("build"), cid
+    assert "代表的な依頼文 %d 本" % len(ids) in readme, "tests/README.md states another number of scenarios"
+
+
+def test_the_readme_showcase_builds_clean(tmp_path):
+    """docs/showcase/global_commerce.py is the gallery's large picture: it stays buildable and lint-clean."""
+    gen = ROOT / "docs" / "showcase" / "global_commerce.py"
+    drawio = tmp_path / "showcase.drawio"
+    code = "import sys; sys.path.insert(0, r'%s'); sys.argv = [r'%s', r'%s']; import runpy; runpy.run_path(r'%s', run_name='__main__')" % (
+        SCRIPTS, gen, drawio, gen)
+    r = _py("-c", code, as_shipped=True)
+    assert r.returncode == 0 and "WARNING" not in r.stdout + r.stderr, r.stdout + r.stderr
+    bad = [f for f in lintmod.lint(drawio) if f[0] in "EW"]
+    assert not bad, "\n".join("  %s %s %s" % f for f in bad)
+    assert (gen.parent / "global_commerce.drawio.png").exists() and "showcase/global_commerce.drawio.png" in (
+        ROOT / "docs" / "gallery.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda p: p.stem)
+def test_example_plain(example: Path, tmp_path: Path):
+    """As it ships: the picture alone, fitted to the page, and still lint-clean."""
+    drawio = tmp_path / (example.stem + ".drawio")
+    r = _py(example, drawio, cwd=tmp_path, as_shipped=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "plain=True" in example.read_text(encoding="utf-8"), "an example ships plain: a request gets that by default"
+    bad = [f for f in lintmod.lint(drawio) if f[0] in "EW"]
+    assert not bad, "lint E/W on the plain %s:\n%s" % (example.name, "\n".join("  %s %s %s" % f for f in bad))
+    xml = drawio.read_text(encoding="utf-8")
+    for cid in ("title", "subtitle", "rule", "panel", "pt1", "pb1", "pnote"):
+        assert 'id="%s"' % cid not in xml, cid
+    assert "ellipse;" not in xml, "a badge survived"
+    x0, y0, x1, y1 = lintmod.drawing_bounds(drawio)
+    w, h = (int(v) for v in re.search(r'pageWidth="(\d+)" pageHeight="(\d+)"', xml).groups())
+    assert 28 <= x0 <= 31 and 28 <= y0 <= 31 and 29 <= w - x1 <= 32 and 29 <= h - y1 <= 32, (x0, y0, w - x1, h - y1)
+
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda p: p.stem)
+def test_example(example: Path, tmp_path: Path):
+    case = CASES_BY_EXAMPLE.get(example.name)
+    out_dir = OUT / example.stem
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # The .drawio is an intermediate and never ships, so it goes to a temp dir;
+    # tests/out keeps what an agent would hand over - the generator and, when
+    # this run can render, the .drawio.png.
+    drawio = tmp_path / (example.stem + ".drawio")
+    shutil.copy(example, out_dir / example.name)      # ship the generator beside the outputs, as an agent would
+    r = _py(example, drawio, cwd=out_dir)             # run the original: its sys.path line is relative to examples/
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "WARNING" not in r.stdout + r.stderr, "builder warnings:\n" + r.stdout + r.stderr
+    fs = lintmod.lint(drawio)
+    bad = [f for f in fs if f[0] in "EW"]
+    assert not bad, "lint E/W on %s:\n%s" % (example.name, "\n".join("  %s %s %s" % f for f in bad))
+    checked = drawio
+    if RENDER:
+        # build.py is what an agent runs: generate, lint, render, embed, and
+        # leave exactly one artifact. The .drawio above was only the input to
+        # the lint assertions; the shipped diagram is the .drawio.png.
+        shipped = out_dir / (example.stem + ".drawio.png")
+        r = _py(SCRIPTS / "build.py", example, "-o", shipped, "--time-budget", "60000", timeout=600)
+        assert r.returncode == 0 and shipped.exists(), r.stdout + r.stderr
+        r = _py(SCRIPTS / "drawio_png.py", "--verify", shipped)
+        assert r.returncode == 0, r.stdout + r.stderr
+        checked = shipped
+    if case is not None:
+        # Not for a shipped example: what only an agent's run knows (its answer, where it wrote), and the
+        # rule against a sys.path line - an example finds the builder relative to examples/ on purpose.
+        # ... nor "plain": this test draws the title, panel and badges to judge them; test_example_plain
+        # builds the example as it ships.
+        run_only = set(check_case.RUN_CONTEXT) | {"generator_matching", "no_generator_matching", "plain"}
+        needs_files = {"files", "drawio_png", "no_files"}
+        assertions = [a for a in case.get("assertions", [])
+                      if not (run_only & set(a)) and (RENDER or not (needs_files & set(a)))]
+        rc = check_case.run(case["id"], assertions, checked, out_dir)
+        assert rc == 0, "check_case failed for %s (see output above)" % case["id"]
+
+
+# ---------------------------------------------------------------- tools/changelog.py
+
+def _changelog():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import changelog
+    return changelog
+
+
+def _note(kind, body=""):
+    fence = chr(96) * 3
+    return "%srelease-note:%s%s%s%s%s" % (fence, kind, chr(10), body + chr(10) if body else "", fence, chr(10))
+
+
+def test_changelog_files_in_the_repository_are_well_formed():
+    """What CI's `changelog` job checks for the pull request's own file holds for all of them."""
+    cl = _changelog()
+    cl.load()                    # raises on a malformed file; right after a release there may be none
+
+
+def test_changelog_parse_refuses_what_would_be_lost():
+    cl = _changelog()
+    got = cl.parse(_note("bug", "直した。") + chr(10) + _note("feature", "足した。"), "x")
+    assert got == [("bug", "直した。"), ("feature", "足した。")]
+    assert cl.parse(_note("none"), "x") == [("none", "")]
+    for text, why in ((_note("fix", "x"), "unknown type"), ("直した。", "outside"), ("", "no "),
+                      (_note("bug"), "empty"), (_note("none", "x"), "none block is empty"),
+                      (_note("bug", "x") + "あとがき", "outside"), (_note("none") + _note("bug", "x"), "stands alone")):
+        with pytest.raises(cl.Problem, match=why):
+            cl.parse(text, "x")
+
+
+def test_changelog_render_orders_by_heading_and_links_the_pull_request():
+    cl = _changelog()
+    body = cl.render({21: cl.parse(_note("bug", "直した。") + _note("note", "理由の段落。"), "x"),
+                      20: cl.parse(_note("feature", "足した。" + chr(10) + "続きの行。"), "x"),
+                      22: cl.parse(_note("none"), "x")})
+    assert body.startswith("理由の段落。")
+    assert body.index("### 追加") < body.index("### 修正")
+    assert "- 足した。" + chr(10) + "  続きの行。（[#20](%s/pull/20)）" % cl.REPO_URL in body
+    assert "- 直した。（[#21](%s/pull/21)）" % cl.REPO_URL in body and "#22" not in body
+
+
+def test_changelog_release_writes_the_section_and_both_manifests(tmp_path, monkeypatch):
+    cl = _changelog()
+    log = tmp_path / "CHANGELOG.md"
+    log.write_text(chr(10).join(["# 変更履歴", "", "## [1.0.0] - 2026-01-01", "", "- 古い。", "", "[1.0.0]: u", ""]),
+                   encoding="utf-8")
+    manifests = []
+    for name in ("plugin.json", "marketplace.json"):
+        m = tmp_path / name
+        m.write_text('{"version": "1.0.0"}', encoding="utf-8")
+        manifests.append(m)
+    d = tmp_path / ".changelog"
+    d.mkdir()
+    (d / "7.txt").write_text(_note("bug", "直した。"), encoding="utf-8")
+    (d / "3.txt").write_text(_note("bug", "前のリリースに入っている。"), encoding="utf-8")
+    monkeypatch.setattr(cl, "CHANGELOG", log)
+    monkeypatch.setattr(cl, "MANIFESTS", tuple(manifests))
+    monkeypatch.setattr(cl, "DIR", d)
+    monkeypatch.setattr(cl, "unreleased", lambda: {7})
+    cl.release("1.0.1", "2026-02-02")
+    text = log.read_text(encoding="utf-8")
+    assert text.index("## [1.0.1] - 2026-02-02") < text.index("- 直した。") < text.index("## [1.0.0]")
+    assert "前のリリース" not in text
+    assert text.index("[1.0.1]: %s/compare/v1.0.0...v1.0.1" % cl.REPO_URL) < text.index("[1.0.0]: u")
+    assert all('"1.0.1"' in m.read_text(encoding="utf-8") for m in manifests)
+    with pytest.raises(cl.Problem, match="already say"):
+        cl.release("1.0.1", "2026-02-02")
+    (d / "notes.md").write_text("x", encoding="utf-8")
+    with pytest.raises(cl.Problem, match="name the file"):
+        cl.files()
+
+
+# ---------------------------------------------------------------- tools/pr_renders.py
+
+def _pr_renders():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import pr_renders
+    return pr_renders
+
+
+def test_pr_renders_rewrites_only_its_own_section():
+    pr = _pr_renders()
+    body = pr.replace_section("## 概要\r\n\r\n手で書いた説明", "examples", "one")
+    assert body.startswith("## 概要\n\n手で書いた説明\n\n<!-- pr-renders:examples:start -->\none\n")
+    body = pr.replace_section(body, "l2", "L2")
+    body = pr.replace_section(body, "examples", "two")           # in place, not appended a second time
+    assert body.count("pr-renders:examples:start") == 1 and "one" not in body
+    assert body.index("two") < body.index("L2") and "手で書いた説明" in body
+    assert pr.replace_section("", "l2", "x").startswith("<!-- pr-renders:l2:start -->")
+
+
+def test_pr_renders_prune_drops_only_long_closed(monkeypatch, capsys):
+    """Images are kept outside refs/heads; prune deletes the refs of pull requests closed longer ago than
+    --days, the old branch-held ones included, and keeps open and recently closed ones."""
+    import datetime
+    pr = _pr_renders()
+    assert pr.REF_PREFIX.startswith("refs/") and not pr.REF_PREFIX.startswith("refs/heads/")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    closed = {1: now - datetime.timedelta(days=200), 2: now - datetime.timedelta(days=5), 3: None}
+    remote = {pr.REF_PREFIX: ["refs/pr-renders/1/l2", "refs/pr-renders/2/examples", "refs/pr-renders/3/examples"],
+              pr.LEGACY_PREFIX: ["refs/heads/pr-renders/1/examples"]}
+    pushed = []
+
+    def git(*args, **kw):
+        if args[0] == "ls-remote":
+            return "".join("0" * 40 + " " + r + chr(10) for r in remote[args[2][:-1]])
+        pushed.append(args)
+        return ""
+
+    def api(method, path, payload=None):
+        when = closed[int(path.rsplit("/", 1)[1])]
+        return {"closed_at": when and when.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+    monkeypatch.setattr(pr, "_git", git)
+    monkeypatch.setattr(pr, "api", api)
+    monkeypatch.setattr(pr, "repo_slug", lambda: "o/r")
+    assert pr.prune(90, dry_run=True) == 0 and not pushed
+    assert pr.prune(90, dry_run=False) == 0
+    assert pushed == [("push", "--quiet", "origin", ":refs/pr-renders/1/l2", ":refs/heads/pr-renders/1/examples")]
+    assert "#3: open, kept" in capsys.readouterr().out
+
+
+def test_pr_renders_compare_boxes_what_changed(tmp_path):
+    from PIL import Image
+    pr = _pr_renders()
+    a = Image.new("RGB", (400, 300), "white")
+    a.save(tmp_path / "a.png")
+    a.save(tmp_path / "same.png")
+    b = a.copy()
+    b.paste((0, 0, 0), (10, 10, 30, 30))
+    b.paste((0, 0, 0), (300, 200, 320, 220))
+    b.save(tmp_path / "b.png")
+    Image.new("RGB", (400, 320), "white").save(tmp_path / "taller.png")
+    diff = tmp_path / "diff.png"
+    assert pr.compare(tmp_path / "a.png", tmp_path / "same.png", diff) == ("same", "") and not diff.exists()
+    verdict, note = pr.compare(tmp_path / "a.png", tmp_path / "b.png", diff)
+    assert verdict == "changed" and note.startswith("2 か所")
+    with Image.open(diff) as d:
+        assert d.size == (200, 150)
+        assert d.getpixel((10, 10)) == (0, 0, 0)                  # the changed area keeps its colour
+        r, g, bl = d.getpixel((21, 10))                           # the red box around it
+        assert r > 150 and g < 120 and bl < 120
+    faint = a.copy()
+    faint.putpixel((5, 5), (255, 255, 254))                       # one channel of one pixel, by one
+    faint.save(tmp_path / "faint.png")
+    assert pr.compare(tmp_path / "a.png", tmp_path / "faint.png", tmp_path / "f.png")[0] == "changed"
+    verdict, note = pr.compare(tmp_path / "a.png", tmp_path / "taller.png", diff)
+    assert verdict == "resized" and "400×300 → 400×320" in note
+
+
+def test_pr_renders_examples_section_folds_the_unchanged(tmp_path):
+    from PIL import Image
+    pr = _pr_renders()
+    stems = sorted(p.stem for p in EXAMPLES)
+    head, base, work = tmp_path / "head", tmp_path / "base", tmp_path / "work"
+    for d in (base, work):
+        d.mkdir()
+    for i, stem in enumerate(stems):
+        (head / stem).mkdir(parents=True)
+        im = Image.new("RGB", (200, 120), "white")
+        if i >= 2:                                                # stems[1] is new: no base render at all
+            im.save(base / (stem + ".drawio.png"))
+        elif i == 0:
+            Image.new("RGB", (200, 120), "black").save(base / (stem + ".drawio.png"))
+        im.save(head / stem / (stem + ".drawio.png"))
+    md, files = pr.examples_section(head, base, work, lambda p: "IMAGES/" + p, head_sha="abc1234",
+                                    base_label="main", label="CI")
+    assert "%d 本中 1 本が変わり、%d 本は 1 画素も変わっていません" % (len(stems), len(stems) - 2) in md
+    assert "### `%s`: 変更あり" % stems[0] in md and "新しい例" in md
+    assert md.index("<details>") < md.index("#### `%s`" % stems[2])          # unchanged ones are folded
+    assert md.index("### `%s`: 変更あり" % stems[0]) < md.index("<details>")
+    assert {"head/%s.drawio.png" % s for s in stems} <= set(files)
+    assert "base/%s.drawio.png" % stems[0] in files and "diff/%s.png" % stems[0] in files
+    assert "base/%s.drawio.png" % stems[2] not in files                      # nothing uploaded twice
+    assert all(("IMAGES/" + f) in md for f in files)
+
+
+def test_pr_renders_l2_section_judges_the_run_again(tmp_path):
+    """A run's check.log may predate a change to the assertions; the section is written from a fresh verdict."""
+    pr = _pr_renders()
+    run = tmp_path / "2026-01-01-some-model"
+    case = run / "serverless-no-vpc"
+    case.mkdir(parents=True)
+    drawio = tmp_path / "s.drawio"
+    r = _py(SKILL / "examples" / "serverless_api.py", drawio, as_shipped=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    from PIL import Image
+    Image.new("RGB", (40, 30), "white").save(tmp_path / "blank.png")
+    (case / "serverless-api.drawio.png").write_bytes(
+        drawio_png.embed((tmp_path / "blank.png").read_bytes(), drawio.read_text(encoding="utf-8")))
+    shutil.copy(SKILL / "examples" / "serverless_api.py", case / "serverless-api.py")
+    (case / "check.log").write_text("  FAIL stale\n== 0/9 passed\n", encoding="utf-8")
+    # what run_evals.py records about the run itself; the case asserts where the diagram was written
+    (case / "context.json").write_text(json.dumps({
+        "answer": "", "handover": "この図を直すときは、スキルをもう一度呼んでください。", "shipped": "serverless-api.drawio.png",
+        "cwd_files": ["serverless-api.drawio.png", "serverless-api.py"]}), encoding="utf-8")
+    (run / "multi-az-vpc").mkdir()                                            # the agent left nothing
+    (run / "run.json").write_text(json.dumps({"cases": {
+        "serverless-no-vpc": {"verdict": "FAIL", "model": "some-model", "commit": "0123456789", "dirty": True},
+        "multi-az-vpc": {"verdict": "TIMEOUT", "model": "some-model", "commit": "0123456789", "dirty": False}}}),
+        encoding="utf-8")
+    md, files = pr.l2_section(run, lambda p: "IMAGES/" + p)
+    assert list(files) == ["serverless-no-vpc/serverless-api.drawio.png"]
+    n = len(json.loads((SKILL / "evals" / "evals.json").read_text(encoding="utf-8"))["evals"])
+    assert "シナリオ %d 本のうち 2 本を実行し、1 本が構造アサーションに合格" % n in md and "stale" not in md
+    assert "実行していないシナリオが %d 本" % (n - 2) in md and md.count("**未実行**") == n - 2
+    assert "`0123456`＋未コミットの変更" in md and "**時間切れ**" in md and "`some-model`" in md
+
+
+def test_lint_flags_a_store_that_only_its_own_replica_touches(tmp_path):
+    """A cache primary and replica joined by a replication edge, and nothing that uses either."""
+    def build(with_client: bool) -> Path:
+        d = Diagram(width=1000, height=600)
+        d.service("app", "ecs", "Amazon ECS", 100, 200, C.COMPUTE)
+        d.service("db", "dynamodb", "Amazon DynamoDB", 100, 380, C.DATABASE)
+        d.edge("e0", "app", "db", (0.5, 1), (0.5, 0))
+        d.service("c1", "elasticache", "Amazon ElastiCache", 400, 200, C.DATABASE)
+        d.service("c2", "elasticache", "Amazon ElastiCache", 700, 200, C.DATABASE)
+        d.edge("rep", "c1", "c2", (1, 0.5), (0, 0.5), dashed=True)
+        if with_client:
+            d.edge("use", "app", "c1", (1, 0.5), (0, 0.5))
+        out = tmp_path / ("store-%s.drawio" % with_client)
+        d.save(out)
+        return out
+    assert [f for f in _findings(build(False), "W", "store-without-client") if "elasticache" in f[2]]
+    assert not _findings(build(True), "W", "store-without-client")
+
+
+# ---------------------------------------------------- house style: remarks on the L2 renders
+def _vpc_with_tiers():
+    """A VPC with an application tier over a data tier, both boxes 100 px inside it on the sides."""
+    d = Diagram(width=1400, height=1000)
+    d.group("vpc", "VPC<div>10.0.0.0/16</div>", 100, 40, 900, 900, C.VPC, gricon="group_vpc2")
+    d.subnet("sn-app", 200, 120, 700, 300, "app")
+    d.subnet("sn-db", 200, 480, 700, 300, "data")
+    d.service("ecs", "ecs", "Amazon ECS", 526, 200, C.COMPUTE)
+    d.service("db-a", "aurora", "Amazon Aurora", 300, 600, C.DATABASE)
+    d.service("db-c", "aurora", "Amazon Aurora", 750, 600, C.DATABASE)
+    return d
+
+
+def test_lint_flags_a_database_path_that_runs_outside_the_subnet_tiers(tmp_path):
+    """ECS -> Aurora down a lane beside the tiers is the old detour: W tier-detour.
+    The corridor drop with a fork above the instances is clean."""
+    d = _vpc_with_tiers()
+    d.edge("e1", "ecs", "db-a", (0, 0.5), (0, 0.5), points=[(150, 224), (150, 624)])     # lane outside the tiers
+    d.edge("e2", "ecs", "db-c", (1, 0.5), (1, 0.5), points=[(950, 224), (950, 624)])
+    d.edge("e3", "db-a", "db-c", (1, 0.5), (0, 0.5), dashed=1)
+    bad = tmp_path / "detour.drawio"
+    d.save(bad)
+    hits = _findings(bad, "W", "tier-detour")
+    assert len(hits) == 2 and "e1" in hits[0][2] and "e2" in hits[1][2]
+
+    d = _vpc_with_tiers()
+    d.edge("e1", "ecs", "db-a", (0.5, 1), (0.5, 0), points=[(550, 560), (324, 560)])    # down the corridor, fork above
+    d.edge("e2", "ecs", "db-c", (0.5, 1), (0.5, 0), points=[(550, 560), (774, 560)])
+    d.edge("e3", "db-a", "db-c", (1, 0.5), (0, 0.5), dashed=1)
+    good = tmp_path / "fork.drawio"
+    d.save(good)
+    assert not _findings(good, "W", "tier-detour")
+
+
+def test_tier_detour_leaves_an_edge_with_one_end_outside_the_tiers_alone(tmp_path):
+    """A pipeline outside the tiers deploys down a lane beside them: that is the lane that stays."""
+    d = _vpc_with_tiers()
+    d.service("pipe", "codepipeline", "AWS CodePipeline", 130, 60, C.DEV_TOOLS)       # inside the VPC box, in no tier
+    d.edge("e1", "pipe", "ecs", (0.5, 1), (0, 0.5), points=[(154, 224)])
+    out = tmp_path / "deploy.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "tier-detour")
+
+
+def test_lint_flags_a_global_service_inside_a_region_box(tmp_path):
+    """IAM roles, Route 53 and CloudFront never sit in a Region box; a regional WAF may."""
+    def build(role_in_region: bool, shape, label, color):
+        d = Diagram(width=900, height=500)
+        d.group("acct", "Production account", 40, 40, 820, 420, C.ACCOUNT, gricon="group_account")
+        d.group("region", "ap-northeast-1", 100, 200, 700, 220, C.REGION, gricon="group_region", dashed=1, dash="3 1")
+        d.service("ecs", "ecs", "Amazon ECS", 400, 280, C.COMPUTE)
+        d.icon("role", "role", "IAM role", 400, 240 if role_in_region else 100, C.SECURITY)
+        d.edge("e1", "role", "ecs", (0.5, 1), (0.5, 0))
+        d.service("x", shape, label, 600, 280, color)
+        out = tmp_path / ("g-%s-%s.drawio" % (role_in_region, shape))
+        d.save(out)
+        return out
+    hits = _findings(build(True, "route_53", "Amazon Route 53", C.NETWORK), "W", "global-in-region")
+    assert {f[2].split()[0] for f in hits} == {"role", "x"}                 # the role and Route 53
+    hits = _findings(build(False, "cloudfront", "Amazon CloudFront", C.NETWORK), "W", "global-in-region")
+    assert {f[2].split()[0] for f in hits} == {"x"}                         # the role is out, CloudFront is not
+    assert not _findings(build(False, "waf", "AWS WAF", C.SECURITY), "W", "global-in-region")
+
+
+def test_multi_az_example_takes_the_database_path_down_the_corridor(tmp_path):
+    """One drop from the ECS box's bottom-face centre, a fork above the instances, no lane beside the tiers."""
+    drawio = tmp_path / "maz.drawio"
+    r = _py(SKILL / "examples" / "multi_az_alb_ecs_aurora.py", drawio, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cells, _ = check_case.load(drawio)
+    by_id = {c.id: c for c in cells}
+    db = [e for e in cells if e.kind == "edge" and by_id[e.src].kind == "multi_az" and by_id[e.tgt].stencil == "aurora"]
+    assert len(db) == 2
+    for e in db:
+        assert (e.style.get("exitX"), e.style.get("exitY")) == ("0.5", "1")
+        assert (e.style.get("entryX"), e.style.get("entryY")) == ("0.5", "0")
+    assert not _findings(drawio, "W", "tier-detour")
+    # nothing leaves the ECS icon's left face any more: the face is free for a deploy edge
+    assert not [e for e in cells if e.kind == "edge" and by_id[e.src].stencil == "ecs" and e.style.get("exitX") == "0"]
+
+
+def test_agentcore_example_keeps_the_in_house_api_outside_the_aws_cloud(tmp_path):
+    drawio = tmp_path / "ac.drawio"
+    r = _py(SKILL / "examples" / "agentcore_agent.py", drawio, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cells, page = check_case.load(drawio)
+    ok = lambda a: check_case.check(a, cells, page, drawio, tmp_path)[0]  # noqa: E731
+    assert ok({"outside_text": r"社内\s*API", "of": "group_aws_cloud"})
+    assert ok({"inside_text": r"社内\s*API", "of": "group_corporate_data_center"})
+    assert not ok({"inside_text": r"社内\s*API", "of": "group_aws_cloud"})
+    assert ok({"inside": "lambda", "of": "group_aws_cloud"})        # the Lambda tool IS on AWS
+    assert ok({"count_box": "tile", "min": 0, "max": 0})                # AgentCore capabilities are plain icons
+    assert ok({"count": "bedrock_agentcore", "min": 4})
+
+
+def test_multi_account_example_keeps_the_iam_roles_out_of_the_region_boxes(tmp_path):
+    drawio = tmp_path / "ma.drawio"
+    r = _py(SKILL / "examples" / "multi_account_cicd.py", drawio, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cells, page = check_case.load(drawio)
+    ok = lambda a: check_case.check(a, cells, page, drawio, tmp_path)[0]  # noqa: E731
+    assert ok({"inside": "role", "of": "group_account"})
+    assert ok({"outside": "role", "of": "group_region"})
+    assert not _findings(drawio, "W", "global-in-region")
+
+
+def test_the_public_export_carries_no_private_name_history_or_address():
+    """tools/export_public.py: what the public repository gets is this tree under its public name, and no more."""
+    if not (ROOT / "tools" / "export_public.py").exists():
+        pytest.skip("this is the exported tree: the export script stays in the private repository")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import export_public as ex
+    tree = ex.build_tree("1.0.0", "2026-01-02")
+    stop, _ = ex.scan(tree)
+    assert not stop, stop
+    assert "README.md" in tree and "skills/draw/SKILL.md" in tree and ".changelog/README.md" in tree
+    assert not [f for f in tree if f.startswith(("tools/public/", ".changelog/")) and f != ".changelog/README.md"]
+    assert "tools/export_public.py" not in tree
+    for manifest in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
+        assert '"version": "1.0.0"' in tree[manifest].decode("utf-8")
+    assert json.loads(tree[".claude-plugin/plugin.json"])["name"] == ex.PUBLIC
+    changelog = tree["CHANGELOG.md"].decode("utf-8")
+    assert "## [1.0.0] - 2026-01-02" in changelog and changelog.count("\n## [") == 1
+    # the scan is what stands between a slip and a public repository: it has to see one
+    slip = "mail someone" + "@corp.co.jp or see C:" + chr(92) + "Users" + chr(92) + "somebody, aws-arch" + "-diagram"
+    bad = dict(tree, **{"docs/x.md": slip.encode("utf-8")})      # put together here so this file passes the scan
+    found = " ".join(ex.scan(bad)[0])
+    assert "e-mail" in found and "home directory" in found and "private name" in found
+    # the public versioning page is kept by hand: it may drop sections of this one, never grow its own
+    here = {ln for ln in (ROOT / "docs" / "versioning.md").read_text(encoding="utf-8").splitlines() if ln.startswith("## ")}
+    there = {ln for ln in tree["docs/versioning.md"].decode("utf-8").splitlines() if ln.startswith("## ")}
+    assert there <= here, there - here

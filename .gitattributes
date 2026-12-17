@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+*.drawio.png binary
+*.drawio text

@@ -1,0 +1,85 @@
+"""The pictures docs/gallery.md shows, made from the plugin's own output.
+
+    python tools/gallery.py                                         # the shipped examples -> docs/gallery/
+
+Nothing here is drawn by hand: an example's picture is its generator built
+with scripts/build.py. Pictures are stored at half size as plain PNGs (about a
+quarter of the bytes: the plugin is installed by cloning this repository).
+
+docs/gallery.md is written from skills/draw/evals/evals.json: each example
+with the request that it answers. Run this before a release that changes how
+the examples look (docs/versioning.md).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+SKILL = ROOT / "skills" / "draw"
+OUT = ROOT / "docs" / "gallery"
+PAGE = ROOT / "docs" / "gallery.md"
+WIDTH = 1800                             # px; the renders are twice the canvas, about 4000 wide
+# L2 case -> (file name, keep the editable .drawio.png)
+
+
+def shrink(src: Path, dest: Path) -> None:
+    with Image.open(src) as im:
+        im = im.convert("RGB")
+        if im.width > WIDTH:
+            im = im.resize((WIDTH, round(im.height * WIDTH / im.width)), Image.LANCZOS)
+        im.save(dest, optimize=True)
+
+
+def examples() -> list[tuple[dict, Path]]:
+    cases = {e["example"]: e for e in json.loads((SKILL / "evals" / "evals.json").read_text(encoding="utf-8"))["evals"]
+             if e.get("example")}
+    done = []
+    with tempfile.TemporaryDirectory(prefix="awsdiagram-gallery-") as tmp:
+        for gen in sorted((SKILL / "examples").glob("*.py")):
+            work = Path(tmp) / gen.name
+            shutil.copy(gen, work)
+            r = subprocess.run([sys.executable, str(SKILL / "scripts" / "build.py"), str(work)], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", cwd=SKILL / "examples")
+            png = work.with_name(gen.stem + ".drawio.png")
+            if r.returncode != 0 or not png.exists():
+                raise SystemExit("could not build %s:\n%s" % (gen.name, (r.stdout + r.stderr)[-600:]))
+            dest = OUT / (gen.stem + ".png")
+            shrink(png, dest)
+            done.append((cases[gen.name], dest))
+            print("wrote", dest.relative_to(ROOT).as_posix())
+    return done
+
+
+def page(done: list[tuple[dict, Path]]) -> None:
+    lines = ["# 作例", "",
+             "同梱の例（`skills/draw/examples/`）の図です。それぞれ、上の依頼文に対する答えとして描いたもので、",
+             "生成スクリプトから `python tools/gallery.py` で作り直しています。画像は半分の大きさに縮めてあります。",
+             "編集できる `.drawio.png` は、例のスクリプトを `skills/draw/scripts/build.py` に渡すと得られます。", "",
+             "2 リージョンの EC サイトを 1 枚に作り込んだ例は [showcase/global_commerce.drawio.png](showcase/global_commerce.drawio.png)",
+             "（生成スクリプトは [showcase/global_commerce.py](showcase/global_commerce.py)）にあります。", ""]
+    for case, png in done:
+        lines += ["## %s" % case["category"], "", "> " + case["query"], "",
+                  "![%s](gallery/%s)" % (case["category"], png.name), "",
+                  "生成スクリプト: [`%s`](../skills/draw/examples/%s)" % (case["example"], case["example"]), ""]
+    PAGE.write_bytes("\n".join(lines).encode("utf-8"))
+    print("wrote", PAGE.relative_to(ROOT).as_posix())
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ns = ap.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    page(examples())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

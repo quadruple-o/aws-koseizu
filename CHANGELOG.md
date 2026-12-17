@@ -1,0 +1,34 @@
+# 変更履歴
+
+利用者から見える変更をすべてここに載せます。書式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/)、
+番号は [Semantic Versioning](https://semver.org/lang/ja/) に従います。版数の読み方、何を「公開 API」と
+数えるか、リリースの手順は [docs/versioning.md](docs/versioning.md) にあります。
+
+`## [x.y.z] - YYYY-MM-DD` の節がそのままタグ `vx.y.z` の GitHub Release 本文になります
+（`.github/workflows/release.yml`）。
+
+**このファイルは手で編集しません。** プルリクエストは `.changelog/<PR 番号>.txt` に変更を書き、リリースのときに
+`python tools/changelog.py release <版>` がここに節を足します（[.changelog/README.md](.changelog/README.md)）。
+まだリリースしていない変更は `python tools/changelog.py preview` で見られます。1.0.0 の節だけは手で書いたものです。
+
+## [1.0.0] - 2026-12-18
+
+最初の公開版です。
+
+### 追加
+
+- 要件から AWS 構成図を描く `draw` スキル。AWS のリファレンスアーキテクチャ図の様式で、draw.io で編集できる
+  `.drawio.png` と、その生成スクリプトを渡す。描くのは Claude Haiku 5.5 のサブエージェントで、会話のコンテキストを使わない。
+- いまある環境から描く: Terraform の state（1 本でも複数でも）と Terraform のコードを読み、あるものだけを描く。
+  サービス間の線は、設定に根拠（配線、セキュリティグループと IAM の許可、環境変数などの参照）があるものだけを描き、
+  線ごとの根拠を報告する。state は同梱の `inventory.py` が読み、パスワード、アカウント ID、ARN は図にも報告にも出ない。
+- 図は既定で「図だけ」。タイトルと番号付きの説明パネルは、依頼が求めたときに付く。番号付きの説明は、どちらの場合も報告に入る。
+- 大きな環境（アイコンにできるリソースが 30 個超）は概要図になる: 同じ種類のリソースを件数つきのアイコン 1 つにまとめ、
+  まとめた中身と描かなかったものを報告する。
+- GuardDuty、Security Hub、Inspector、Config、CloudTrail などは「監査とセキュリティ」の枠 1 つにまとめ、本体とは線でつながない。
+- 図の検査（`lint.py`）と描画（`render.py`）: 重なり、ラベルを横切る線、文字あふれ、古いアイコン、様式からの逸脱を
+  機械で検査し、headless Chrome で実際に描画して確かめてから渡す。
+- 同梱の例 8 本: マルチ AZ の VPC、Amazon EKS、大きな既存環境の概要、サーバーレス、ハイブリッド接続、マルチリージョン DR、
+  クロスアカウント CI/CD、Bedrock AgentCore。図は [docs/gallery.md](docs/gallery.md) で見られる。
+
+[1.0.0]: https://github.com/quadruple-o/aws-koseizu/releases/tag/v1.0.0

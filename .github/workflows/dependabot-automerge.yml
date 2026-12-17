@@ -1,0 +1,91 @@
+name: dependabot-automerge
+
+# Squash-merges Dependabot pull requests that have been open for 7 days and
+# whose checks pass. The 7 days are a review window: merge by hand earlier
+# when the advisory is serious, close the PR to veto it. Runs every morning
+# (JST) and on demand (min_age_days=0 merges every green Dependabot PR now).
+#
+# Token: GITHUB_TOKEN only, with the permissions block below. No PAT: nothing
+# to renew, and no long-lived secret to leak. GITHUB_TOKEN can merge a pip PR
+# but is refused for a PR that changes .github/workflows (an action update:
+# "refusing to allow a GitHub App to create or update workflow"), so action
+# PRs - any PR that touches .github/ - are merged by hand. Once one is due,
+# each run leaves a warning for it and moves on (docs/versioning.md). A merge made with GITHUB_TOKEN does not
+# trigger the push-triggered ci run on main. The PR's own ci run (the
+# pull_request event) is the gate, which is why a PR is only merged when its
+# checks are green.
+on:
+  schedule:
+    - cron: "30 0 * * *"   # 09:30 JST daily
+  workflow_dispatch:
+    inputs:
+      min_age_days:
+        description: "Merge PRs at least this many days old (0 = merge every green Dependabot PR now)"
+        required: false
+        default: "7"
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read       # statusCheckRollup in gh pr list --json ...
+  statuses: read
+  actions: read      # ... reaches into checkSuite.workflowRun
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge Dependabot PRs older than 7 days with green checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MIN_AGE_DAYS: ${{ github.event.inputs.min_age_days || '7' }}
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d "-${MIN_AGE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
+          echo "merging Dependabot PRs created before ${cutoff}"
+          # GitHub computes mergeability lazily: the first query after the base
+          # moved answers UNKNOWN, so ask again for a while before giving up.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            gh pr list --repo "$REPO" --author "app/dependabot" --state open \
+              --json number,title,createdAt,isDraft,mergeable,mergeStateStatus,statusCheckRollup,files \
+              > prs.json
+            if jq -e '[.[] | .mergeable == "UNKNOWN"] | any' prs.json > /dev/null; then
+              echo "mergeability still being computed (attempt $attempt), waiting"
+              sleep 15
+              continue
+            fi
+            break
+          done
+          jq -r '.[] | "\(.number)\t\(.createdAt)\t\(.mergeable)\t\(.mergeStateStatus)\t\(.title)"' prs.json
+          # One line per PR that is due: number, then whether it is left for a hand merge.
+          # It is when it touches .github/ (workflows, composite actions) or when its
+          # file list is empty or may be cut off (gh returns at most 100 files).
+          jq -r --arg cutoff "$cutoff" '
+            .[]
+            | select(.isDraft == false)
+            | select(.createdAt < $cutoff)
+            | select(.mergeable == "MERGEABLE")
+            | select(.mergeStateStatus == "CLEAN")
+            | select([.statusCheckRollup[]? | .conclusion // .state] | any(. == "SUCCESS"))   # no checks, or only skipped ones, is not a pass
+            | select(([.statusCheckRollup[]? | .conclusion // .state]
+                      | map(. == "SUCCESS" or . == "SKIPPED" or . == "NEUTRAL") | all))
+            | (.files // []) as $f
+            | "\(.number)\t\(($f | length) == 0 or ($f | length) >= 100 or any($f[]; .path | startswith(".github/")))"' prs.json > eligible.txt
+          if [ ! -s eligible.txt ]; then
+            echo "nothing eligible"
+            exit 0
+          fi
+          failed=0
+          while IFS=$'\t' read -r n by_hand; do
+            if [ "$by_hand" = "true" ]; then
+              echo "::warning::#$n changes .github/ (an action update) - merge it by hand after checking each new SHA against its upstream tag: gh pr merge $n --squash --delete-branch (docs/versioning.md)"
+              continue
+            fi
+            echo "merging #$n"
+            if ! gh pr merge "$n" --repo "$REPO" --squash --delete-branch < /dev/null; then
+              echo "::error::could not merge #$n"
+              failed=1
+            fi
+          done < eligible.txt
+          exit $failed
