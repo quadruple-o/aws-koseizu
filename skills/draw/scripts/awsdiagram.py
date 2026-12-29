@@ -132,12 +132,12 @@ _JA = re.compile(r"[぀-ゟ゠-ヿ一-鿿々ー]")
 _CJK = re.compile(r"[぀-ゟ゠-ヿ一-鿿々ー（）、。「」・〜]")
 _TAG = re.compile(r"<[^>]+>")
 
-# subnet(): tier -> (stroke, fill, default label). A subnet box says its tier
-# and its zones; see Diagram.subnet and reference/layout.md.
+# subnet(): tier -> (stroke, fill, label). The label says public or private and the
+# zones; what a tier is for is read from what stands in it.
 _SUBNET_TIERS = {
     "public": (C.PUBLIC_SUBNET, C.PUBLIC_SUBNET_FILL, "Public subnet"),
-    "app": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet<div>application</div>"),
-    "data": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet<div>data</div>"),
+    "app": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
+    "data": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
     "private": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
 }
 
@@ -167,9 +167,56 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
-def _zoned(label: str, az: str | None) -> str:
-    """The label with the Availability Zones on a line of their own under it."""
-    return "%s<div>%s</div>" % (label, az) if az else label
+# Zone labels (reference/layout.md -> "Zone labels"). A subnet names its zones, everything else says how many
+# it runs in; a single zone is named.
+_ZONE_NAME = re.compile(r"(?<![A-Za-z0-9])(?:[a-z]{2}(?:-[a-z]+)+-)?(\d[a-z])(?![A-Za-z0-9])")
+_ZONE_COUNT = re.compile(r"(\d+)\s*(?:つの)?\s*AZs?(?![A-Za-z0-9])")
+_ONLY = re.compile(r"\s*(のみ|だけ|only)\s*$")
+_BREAK = re.compile(r"<div\b|<br\s*/?>", re.I)
+# The second line of a box's label when the NAME runs over two: "Auto Scaling / group". Anything else there -
+# an instance type, a CIDR, an italic role - is said about the name, and the zones go before it.
+_NAME_GOES_ON = re.compile(r"^((?:<[^>]+>)?(?:DB |node )?(?:cluster|group|service|instance|node|gateway))(?=<|$)", re.I)
+ZONE_LABEL_W = 150     # px: a wider one-line name takes the zones on a line of their own under an icon
+
+
+def zone_text(az: str, names: bool = False) -> str:
+    """The bracket a label gets for `az`: "1a, 1c" -> "(2AZ)", and with `names` (a subnet) "(1a, 1c)"; "1a" ->
+    "(1a)", a member that stands in that zone; "1aのみ" -> "(1aのみ)", a service that runs in one zone only;
+    "2AZ" -> "(2AZ)", for zones whose names are not known."""
+    az = str(az).strip().strip("()（）").strip()
+    found, count = _ZONE_NAME.findall(az), _ZONE_COUNT.search(az)
+    if count and not found:
+        return "(%sAZ)" % count.group(1)
+    only = _ONLY.search(az)
+    if len(found) == 1:
+        return "(%s%s)" % (found[0], "" if not only else " only" if only.group(1) == "only" else only.group(1))
+    if found and not names:
+        return "(%dAZ)" % len(set(found))
+    return "(%s)" % (", ".join(found) if found else az)
+
+
+def _zoned(label: str, az: str | None, box: bool = False, names: bool = False) -> str:
+    """The label with its zones in brackets.
+
+    A box says them right after its name, on the name's own line: "Private subnet (1a, 1c)", "Node 1 (1a)" with
+    the instance type under it. Under an icon they follow the name where that is one short line - "ALB (2AZ)",
+    "NAT gateway (2AZ)" - and are the last line where a role stands under the name or the name is long."""
+    if not az:
+        return label
+    zones = zone_text(az, names)
+    cut = _BREAK.search(label)
+    if not box:
+        wide = sum(CJK_EM if _CJK.match(ch) else LATIN_EM for ch in html.unescape(label) + " " + zones) * LABEL_FS
+        return "%s %s" % (label, zones) if not cut and wide <= ZONE_LABEL_W else "%s<div>%s</div>" % (label, zones)
+    if not cut:
+        return "%s %s" % (label, zones)
+    first, rest = label[:cut.start()], label[cut.start():]
+    brk = re.match(r"<[^>]+>", rest).group(0)
+    goes_on = _NAME_GOES_ON.match(rest[len(brk):])
+    if goes_on and not goes_on.group(1).startswith("<i"):
+        end = len(brk) + goes_on.end()
+        return "%s%s %s%s" % (first, rest[:end], zones, rest[end:])
+    return "%s %s%s" % (first, zones, rest)
 
 
 def est_lines(text: str, width_px: float, fs: float) -> int:
@@ -353,7 +400,8 @@ class Diagram:
         """A boundary box (AWS Cloud, Region, VPC, subnet, corporate data
         center, an EC2 instance around what runs on it) or a stage box.
 
-        `az` ("1a, 1c") adds the Availability Zones as the label's last line.
+        `az` ("1a", "1a, 1c") adds the zones in brackets after the name: "Node 1 (1a)",
+        "EC2 instance (2AZ)" for a box that stands for the instances of two zones.
 
         `gricon` draws the group icon in the top-left corner and must be a real
         stencil name (group_aws_cloud, group_region, group_vpc2, group_subnet,
@@ -374,7 +422,7 @@ class Diagram:
         narrows the text area from the right, which slides a centred label left
         by half of it. `valign="bottom"` runs the label along the bottom border
         instead of the top."""
-        label = _zoned(label, az)
+        label = _zoned(label, az, box=True)
         bg = fill or "none"
         if fs is None:
             fs = BIG_LABEL_FS if gricon in ("group_aws_cloud", "group_aws_cloud_alt", "group_region") else LABEL_FS
@@ -405,24 +453,22 @@ class Diagram:
             self._boxes.append((x, y, w, h))
 
     def subnet(self, cid, x, y, w, h, tier, label=None, az=None):
-        """A subnet box: filled, and labelled by its tier and its zones.
+        """A subnet box: filled, and labelled with its zones.
 
-            d.subnet("sn-app", 500, 570, 600, 370, "app", az="1a, 1c")
+            d.subnet("sn-pub", 500, 350, 600, 180, "public", az="1a, 1c")      Public subnet (1a, 1c)
+            d.subnet("sn-app", 500, 570, 600, 370, "app", az="1a, 1c")         Private subnet (1a, 1c)
+            d.subnet("sn-db", 500, 980, 600, 315, "data", az="1a, 1c")         Private subnet (1a, 1c)
 
-        `tier` is "public", "app", "data" or "private" and decides the stroke,
-        the fill and the first line; `az` is the second:
+        `tier` is "public", "app", "data" or "private" and decides the stroke and
+        the fill. Two private tiers carry the same label: what stands in them
+        tells them apart, so no tier name is written.
 
-            public   Public subnet                  / 1a, 1c
-            app      Private subnet (application)   / 1a, 1c
-            data     Private subnet (data)          / 1a, 1c
-            private  Private subnet                 / 1a, 1c   (one private tier only)
+        Split a VPC into tiers with ONE box per tier for the whole VPC. The zones
+        are in the label, so there is no box per zone and no Availability Zone
+        frame (reference/layout.md -> "Subnet tiers").
 
-        Split a VPC into these tiers with ONE box per tier for the whole VPC.
-        The zones are in the label, so there is no box per zone and no
-        Availability Zone frame (reference/layout.md -> "Subnet tiers").
-
-        `label` replaces the first line. The VPC box says its CIDR and the
-        subnets do not, unless the request asks for it: then write
+        `label` replaces the name. The VPC box says its CIDR and the subnets do
+        not, unless the request asks for it: then write
         `label="Public subnet<div>10.0.0.0/24, 10.0.1.0/24</div>"` and declare
         it with asked("subnet-cidr", "<the user's words>").
 
@@ -433,10 +479,8 @@ class Diagram:
         except KeyError:
             raise ValueError("subnet %s: tier must be one of %s, not %r"
                              % (cid, ", ".join(_SUBNET_TIERS), tier)) from None
-        if label is None:
-            # with zones the tier joins the first line, so that every subnet label is two lines
-            label = re.sub(r"<div>(.*)</div>", r" (\1)", default) if az else default
-        self.group(cid, label, x, y, w, h, stroke, gricon="group_security_group", fill=fill, az=az)
+        self.group(cid, _zoned(default if label is None else label, az, box=True, names=True), x, y, w, h, stroke,
+                   gricon="group_security_group", fill=fill)
 
     def az(self, cid, label, x, y, w, h, label_dx=0, label_bottom=False):
         """Availability Zone frame: teal dashed 4:3 box, no group icon, label
@@ -508,8 +552,8 @@ class Diagram:
         C.DATABASE for Aurora, C.ASG for an Auto Scaling group). `gricon` is a
         group icon or the service's own glyph, drawn as line art in the stroke
         colour in the top-left corner. Label in English, top-left; `az` adds the
-        zones under it. Draw it after the subnet it sits in and before what is
-        inside it."""
+        zones after the name. Draw it after the subnet it sits in and before what
+        is inside it."""
         self.group(cid, label, x, y, w, h, stroke, gricon=gricon, dashed=1, dash=dash, az=az)
 
     def tile(self, cid, label, x, y, w, h, fill="light-dark(#F0F0F0,#3A3F44)"):
@@ -584,10 +628,11 @@ class Diagram:
         included. ECS and EKS inside a VPC are drawn with their levels instead,
         see frame().
 
-        `az="1a, 1c"` puts the Availability Zones on the label's last line. Every
-        icon in a subnet says its zones: one icon for all the zones a role runs
-        in, one icon per role (an Aurora writer `1a`, its reader `1c`), and
-        "1a のみ" for a single-zone resource.
+        `az` says the zones in brackets: `az="1a, 1c"` becomes "ALB (2AZ)" - write
+        the names, the builder counts. Every icon in a subnet has it: one icon for
+        all the zones a role runs in; one icon per role, a member in one zone
+        named by it (an Aurora writer `az="1a"`, its reader `az="1c"`: "(1a)",
+        "(1c)"); `az="1aのみ"` for a service that runs in one zone only.
 
         The label belongs UNDER the glyph - that is the default, and where the
         AWS PDFs put a service name. Two exceptions free the bottom face:
@@ -844,3 +889,278 @@ class Diagram:
         print("wrote %s (%d cells, %d stencil names checked, %d bytes)"
               % (out, len(self._cells), len(self._shapes_used), out.stat().st_size))
         return out
+
+
+class ContainerGrid:
+    """EKS or ECS in detail: rows are the nodes, columns are the Deployments or ECS services, and a Pod or task
+    stands where the two cross. It works out every coordinate from the nodes and the columns.
+
+    A Deployment runs on several nodes and a node runs Pods of several Deployments, so neither box is inside the
+    other: the nodes are solid rows, the Deployments dashed columns across them. On Fargate there is no node; the
+    columns are closed boxes and every task says its zone.
+
+        grid = ContainerGrid("eks", 540, 630)           # "eks" or "ecs"; the cluster frame's top-left corner
+        grid.node_group()                               # only when the request names one
+        grid.node("Node 1", "1a", "m7i.large")          # a row: name, zone, instance type (only if given)
+        grid.node("Node 2", "1c", "m7i.large")
+        grid.column("frontend", 1)                      # a column: name, Pods in each row
+        grid.column("api", [2, 1])                      # ... or a number per row
+        ...
+        d.subnet("sn-app", 500, 570, grid.right + 40 - 500, grid.bottom + 30 - 570, "app", az="1a, 1c")
+        grid.draw(d)
+        d.edge("e4", "ic-alb", "dep-frontend", (0.5, 1), (0.5, 0), points=grid.drop(ALB_X, "frontend"))
+
+    Fargate: `grid.zone("1a")` for each zone instead of node(). Declare the rows and columns first, then read
+    `right`, `bottom`, cx() and the rest: they come from what is declared.
+
+    Ids for the edges: "cluster", "node-group" (a named one "node-group-<name>"), "node-1", "node-2", ..., and the
+    columns "dep-<name>" (EKS) or "svc-<name>" (ECS). reference/layout.md -> "ECS and EKS in detail"."""
+
+    PITCH = 100         # two Pods or tasks side by side
+    COL_GAP = 60        # between two columns: room for the arrow from one to the next
+    MAX_ICONS = 3       # so many of a kind in one row are drawn one by one; from 4 on it is one icon with ×N
+
+    def __init__(self, kind, x, y, label=None):
+        if kind not in ("eks", "ecs"):
+            raise ValueError('ContainerGrid(%r): "eks" or "ecs"; Fargate is zone() instead of node()' % (kind,))
+        self.kind, self.x, self.y, self._label = kind, x, y, label
+        self._groups: list[dict] = []
+        self._frames = False        # node_group() was called: every group has its frame
+        self._rows_are = None       # "node" or "zone"
+
+    # ------------------------------------------------------------ what is in it
+    def node_group(self, name="", label=None):
+        """The nodes and columns declared after this stand in a node group's frame. Call it again for the next
+        group, which stands to the right of the first. `name` is the group's own name; `label` replaces the whole
+        label ("Auto Scaling<div>group</div>" for ECS on EC2)."""
+        if self._groups and not self._frames:
+            raise ValueError("node_group() comes before the node() and column() calls of its group")
+        self._frames = True
+        label = label or ("Node group<div><i>%s</i></div>" % name if name else "Managed<div>node group</div>")
+        self._groups.append({"name": name, "label": label, "rows": [], "cols": []})
+
+    def _group(self) -> dict:
+        if not self._groups:
+            self._groups.append({"name": "", "label": None, "rows": [], "cols": []})
+        return self._groups[-1]
+
+    def _row(self, what, row):
+        if self._rows_are not in (None, what):
+            raise ValueError("one ContainerGrid has node() rows (EC2) or zone() rows (Fargate), not both")
+        self._rows_are = what
+        self._group()["rows"].append(row)
+
+    def node(self, name, az, note=None):
+        """One row: a node or EC2 instance in the zone `az`. Several of one group in the same zone are ONE row,
+        `node("Node ×3", "1a")`; a row that stands for the instances of two zones has `az="1a, 1c"`. `note` is the
+        second line, the instance type, when the request gives it."""
+        self._row("node", {"name": name, "az": az, "note": note})
+
+    def zone(self, az):
+        """One row on Fargate: the tasks (Pods) that run in the zone `az`, each labelled with it."""
+        self._row("zone", {"name": "", "az": az, "note": None})
+
+    def column(self, name, each=1, kind=None, containers=None):
+        """One column: a Deployment (EKS) or a service (ECS).
+
+        `each` is the number of Pods or tasks in every row, or a list with one number per row; 0 leaves a crossing
+        empty. `kind` is the word over the name, "Deployment" or "ECS service" unless given ("StatefulSet",
+        "DaemonSet"). `containers=["app", "log router"]` draws each Pod or task as a box with its containers in
+        it, for a request that asks for them."""
+        self._group()["cols"].append({"name": name, "each": each, "containers": list(containers or []), "kind":
+                                      kind or ("Deployment" if self.kind == "eks" else "ECS service")})
+
+    # ---------------------------------------------------------------- the sums
+    @staticmethod
+    def _text_w(*lines) -> int:
+        return int(max(sum(CJK_EM if _CJK.match(ch) else LATIN_EM for ch in line) * LABEL_FS for line in lines)) + 1
+
+    def _counts(self, group, col) -> list[int]:
+        n = len(group["rows"])
+        each = [col["each"]] * n if isinstance(col["each"], int) else list(col["each"])
+        if len(each) != n:
+            raise ValueError("column %r: %d numbers for %d rows; give one per node() or zone() call"
+                             % (col["name"], len(each), n))
+        return each
+
+    def _unit(self, count, az) -> str:
+        """The label of one Pod or task: ×N when the icon stands for more than MAX_ICONS, the zone where no node
+        says it."""
+        return "%s%s%s" % ("Pod" if self.kind == "eks" else "Task", " ×%d" % count if count > self.MAX_ICONS else "",
+                           " " + zone_text(az) if self._rows_are == "zone" else "")
+
+    def _plan(self) -> dict:
+        """Every box as (x, y, w, h), from the declarations."""
+        def tens(v):
+            return int(math.ceil(v / 10.0)) * 10
+        if not self._groups or any(not g["rows"] or not g["cols"] for g in self._groups):
+            raise ValueError("a ContainerGrid needs at least one node() or zone() and one column() in every group")
+        on_nodes, boxed = self._rows_are == "node", any(c["containers"] for g in self._groups for c in g["cols"])
+        row_h = (160 if boxed else 120) if on_nodes else (140 if boxed else 80)
+        row_gap, end = (50, 60) if on_nodes else (30, 26 if boxed else 30)
+        top = self.y + (60 if on_nodes else 80) + (30 if self._frames else 0)
+        # Rows of two groups line up by zone: a slot is a zone and its how-manieth row in it.
+        slots: list[tuple] = []
+        for g in self._groups:
+            seen: dict = {}
+            for r in g["rows"]:
+                seen[r["az"]] = seen.get(r["az"], 0) + 1
+                if (r["az"], seen[r["az"]]) not in slots:
+                    slots.append((r["az"], seen[r["az"]]))
+        zones = list(dict.fromkeys(z for z, _ in slots))
+        slots.sort(key=lambda s: (zones.index(s[0]), s[1]))
+        plan = {"groups": [], "top": top, "row_h": row_h}
+        x = self.x + (30 if on_nodes or self._frames else 40)
+        for g in self._groups:
+            gx = x
+            x += 30 if self._frames else 0
+            row_x = x
+            seen, at = {}, []
+            for r in g["rows"]:
+                seen[r["az"]] = seen.get(r["az"], 0) + 1
+                at.append(slots.index((r["az"], seen[r["az"]])))
+            if at != sorted(at) or at[0] != 0:
+                at = list(range(len(at)))
+            ys = [top + 60 + i * (row_h + row_gap) for i in at]
+            if on_nodes:                    # the row's name stands left of the first column
+                x += tens(GRICON_SIZE + 12 + 10 + max(self._text_w("%s %s" % (r["name"], zone_text(r["az"])),
+                                                                   r["note"] or "") for r in g["rows"]))
+            cols = []
+            for c in g["cols"]:
+                counts = self._counts(g, c)
+                shown = [n if n <= self.MAX_ICONS else 1 for n in counts]
+                k = max(shown + [1])
+                name_w = self._text_w(c["kind"], c["name"])
+                w = name_w + (40 if self.kind == "eks" else GRICON_SIZE + 12 + 20)
+                pitch = box_w = 0
+                if c["containers"]:
+                    pitch = max(110, self._text_w(*c["containers"]) + 20)
+                    box_w = tens(max(pitch * len(c["containers"]) + 20, GRICON_SIZE + 12 + 12
+                                     + max(self._text_w(self._unit(n, r["az"])) for n, r in zip(counts, g["rows"]))))
+                    w = max(w, k * box_w + (k - 1) * 20 + 60)
+                w = tens(max(w, self.PITCH * k + 40, 150))
+                cols.append({"col": c, "counts": counts, "shown": shown, "x": x, "w": w, "pitch": pitch, "box_w": box_w})
+                x += w + self.COL_GAP
+            x -= self.COL_GAP
+            row_r = x + (30 if on_nodes else 0)
+            bottom = ys[-1] + row_h + end
+            x = row_r + (30 if self._frames else 0)
+            plan["groups"].append({"group": g, "x": gx, "w": x - gx, "row_x": row_x, "row_w": row_r - row_x, "ys": ys,
+                                   "cols": cols, "bottom": bottom})
+            x += self.COL_GAP
+        x -= self.COL_GAP
+        plan["right"] = x + (30 if on_nodes or self._frames else 40)
+        plan["bottom"] = max(g["bottom"] for g in plan["groups"]) + 30 + (30 if self._frames else 0)
+        return plan
+
+    def _column(self, name) -> tuple[dict, dict]:
+        for g in self._plan()["groups"]:
+            for c in g["cols"]:
+                if c["col"]["name"] == name:
+                    return g, c
+        raise KeyError("no column %r; there is %s" % (name, ", ".join(
+            repr(c["name"]) for g in self._groups for c in g["cols"])))
+
+    @property
+    def right(self) -> int:
+        """The cluster frame's right border. The tier ends 40 px past it."""
+        return self._plan()["right"]
+
+    @property
+    def bottom(self) -> int:
+        """The cluster frame's bottom border. The tier ends 30 px under it."""
+        return self._plan()["bottom"]
+
+    def cx(self, name) -> int:
+        """The centre x of a column: where its edges enter and leave at the top and the bottom."""
+        _, c = self._column(name)
+        return c["x"] + c["w"] // 2
+
+    def cy(self, name) -> int:
+        """The centre y of a column: where its edges enter and leave on the left and the right."""
+        g, _ = self._column(name)
+        top = self._plan()["top"]
+        return top + (g["bottom"] - top) // 2
+
+    # --------------------------------------------------------------- the edges
+    def above(self, *names) -> int:
+        """The x for a load balancer over the columns it sends to: over the one, or between the first and the last,
+        and always clear of the cluster frame's label, which its line has to pass."""
+        xs = [self.cx(n) for n in names]
+        label = [t for t in _TAG.split(self._cluster_label()) if t.strip()]
+        return max((min(xs) + max(xs)) // 2, self.x + GRICON_SIZE + 12 + self._text_w(*label) + 20)
+
+    def drop(self, x, name) -> list:
+        """Waypoints from the bottom face of an icon at centre `x` above the cluster into the top of a column."""
+        cx = self.cx(name)
+        lane = self.y - 30 if self._rows_are == "node" else self.y + 55
+        return [] if abs(cx - x) < 1 else [(x, lane), (cx, lane)]
+
+    def over(self, name, to, y=None, leave=0.5) -> list:
+        """Waypoints from the top of a column over its neighbours: to the top of another column (`to` is its name),
+        or to the lane x=`to` right of the cluster and down it to `y`. The edge leaves at `(leave, 0)`; take 0.85
+        for a column whose top centre already takes an arrow."""
+        g, c = self._column(name)
+        lane = self.y + (30 if self._rows_are == "node" else 55)
+        x = round(c["x"] + leave * c["w"])
+        if isinstance(to, str):
+            return [(x, lane), (self.cx(to), lane)]
+        return [(x, lane), (to, lane), (to, y)]
+
+    def side(self, y) -> tuple:
+        """`exit_at` on the cluster frame's right border at the height `y`, for one straight line to an icon there. An
+        icon above or below the cluster gets the nearest height on the border, 20 px from the corner."""
+        return 1, (min(max(y, self.y + 20), self.bottom - 20) - self.y) / (self.bottom - self.y)
+
+    # ----------------------------------------------------------------- drawing
+    def _cluster_label(self) -> str:
+        if self._label:
+            return self._label
+        name = "Amazon %s" % self.kind.upper()
+        return ("%s<div>cluster</div>" if self._rows_are == "node" else "%s cluster<div><i>AWS Fargate</i></div>") % name
+
+    def _name_id(self, prefix, name) -> str:
+        return prefix + re.sub(r"[^\w-]+", "-", _TAG.sub("", str(name))).strip("-")
+
+    def draw(self, d) -> None:
+        """Draw it on the Diagram `d`, after the subnet it stands in."""
+        plan = self._plan()
+        d.frame("cluster", self._cluster_label(), self.x, self.y, plan["right"] - self.x, plan["bottom"] - self.y,
+                C.COMPUTE, gricon=self.kind)
+        glyph, unit = ("container_1", "pod") if self.kind == "eks" else ("ecs_task", "task")
+        nth = 0
+        for g in plan["groups"]:
+            name = g["group"]["name"]
+            if self._frames:
+                d.frame(self._name_id("node-group-", name) if name else "node-group", g["group"]["label"], g["x"],
+                        plan["top"] - 30, g["w"], g["bottom"] + 30 - (plan["top"] - 30), C.ASG,
+                        gricon="group_auto_scaling_group")
+            for r, y in zip(g["group"]["rows"], g["ys"]):
+                nth += 1
+                if self._rows_are == "node":
+                    d.group("node-%d" % nth, r["name"] + ("<div>%s</div>" % r["note"] if r["note"] else ""), g["row_x"],
+                            y, g["row_w"], plan["row_h"], C.COMPUTE, gricon="group_ec2_instance_contents", az=r["az"])
+            for c in g["cols"]:
+                col = c["col"]
+                label = "%s<div><i>%s</i></div>" % (col["kind"], col["name"]) if col["name"] else col["kind"]
+                box = (c["x"], plan["top"], c["w"], g["bottom"] - plan["top"])
+                if self.kind == "eks":
+                    d.stage(self._name_id("dep-", col["name"]), label, *box)
+                else:
+                    d.frame(self._name_id("svc-", col["name"]), label, *box, C.COMPUTE, gricon="ecs_service")
+                cx = c["x"] + c["w"] // 2
+                for i, (r, y, count, shown) in enumerate(zip(g["group"]["rows"], g["ys"], c["counts"], c["shown"]), 1):
+                    text = self._unit(count, r["az"])
+                    step = c["box_w"] + 20 if col["containers"] else self.PITCH
+                    for j in range(shown if count else 0):
+                        ux = cx + (2 * j - (shown - 1)) * step // 2
+                        uid = self._name_id(unit + "-", "%s-%d-%d" % (col["name"], i, j + 1))
+                        if not col["containers"]:
+                            # the glyph 24 px under a node's border, and level with the containers beside it
+                            d.icon(uid, glyph, text, ux - ICON // 2, y + {120: 24, 80: 0, 140: 38}.get(plan["row_h"], 44), C.COMPUTE)
+                            continue
+                        by = y + (plan["row_h"] - 140) // 2
+                        d.frame(uid, text, ux - c["box_w"] // 2, by, c["box_w"], 140, C.COMPUTE, gricon=glyph)
+                        for m, inner in enumerate(col["containers"]):
+                            ix = ux + (2 * m - (len(col["containers"]) - 1)) * c["pitch"] // 2
+                            d.icon("%s-c%d" % (uid, m + 1), "container_1", inner, ix - ICON // 2, by + 52, C.COMPUTE)

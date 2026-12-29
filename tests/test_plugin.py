@@ -37,7 +37,7 @@ import awsdiagram  # noqa: E402
 import drawio_png  # noqa: E402
 import lint as lintmod  # noqa: E402
 import check_case  # noqa: E402
-from awsdiagram import C, Diagram  # noqa: E402
+from awsdiagram import C, ContainerGrid, Diagram  # noqa: E402
 
 
 def _py(*args, cwd=None, timeout=300, as_shipped=False) -> subprocess.CompletedProcess:
@@ -103,23 +103,44 @@ def test_subnet_draws_the_label_it_is_given_and_refuses_an_unknown_tier():
         d.subnet("s2", 20, 20, 300, 200, "dmz")
 
 
-def test_zones_are_the_last_line_of_a_label(tmp_path):
-    d = Diagram(width=900, height=700)
-    d.subnet("sn", 20, 20, 800, 600, "app", az="1a, 1c, 1d")
-    d.group("node", "EC2 instance", 60, 100, 300, 200, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a, 1c")
+@pytest.mark.parametrize("az, icon, subnet", [
+    ("1a, 1c", "(2AZ)", "(1a, 1c)"), ("1a, 1c, 1d", "(3AZ)", "(1a, 1c, 1d)"), ("1a", "(1a)", "(1a)"),
+    ("1aのみ", "(1aのみ)", "(1aのみ)"), ("1a のみ", "(1aのみ)", "(1aのみ)"), ("1a only", "(1a only)", "(1a only)"),
+    ("2AZ", "(2AZ)", "(2AZ)"), ("2 AZ", "(2AZ)", "(2AZ)"), ("(2AZ)", "(2AZ)", "(2AZ)"),
+    ("ap-northeast-1a, ap-northeast-1c", "(2AZ)", "(1a, 1c)")])
+def test_a_subnet_names_its_zones_and_an_icon_counts_them(az, icon, subnet):
+    """layout.md "Zone labels". The generator always writes the names; nothing is left for the model to count."""
+    assert awsdiagram.zone_text(az) == icon and awsdiagram.zone_text(az, names=True) == subnet
+
+
+def test_where_the_zones_stand_in_a_label(tmp_path):
+    d = Diagram(width=1500, height=700)
+    d.subnet("sn", 20, 20, 1400, 600, "app", az="1a, 1c, 1d")
+    d.subnet("pub", 20, 640, 1400, 40, "public", label="Public subnet<div>10.0.0.0/24, 10.0.1.0/24</div>", az="1a, 1c")
+    node = dict(gricon="group_ec2_instance_contents")
+    d.group("vm", "EC2 instance", 60, 100, 300, 200, C.COMPUTE, az="1a, 1c", **node)
+    d.group("node", "Node 1<div>m7i.large</div>", 60, 320, 300, 200, C.COMPUTE, az="1a", **node)
     d.frame("db", "Aurora<div>DB cluster</div>", 400, 100, 300, 200, C.DATABASE, gricon="aurora", az="1a, 1c")
     d.service("w", "aurora", "Amazon Aurora<div><i>ライター</i></div>", 500, 180, C.DATABASE, az="1a")
-    d.icon("t", "ecs_task", "Task", 150, 180, C.COMPUTE, az="1a のみ")
+    d.service("cache", "elasticache", "Amazon ElastiCache", 800, 180, C.DATABASE, az="1a, 1c")
+    d.icon("nat", "nat_gateway", "NAT gateway", 1000, 180, C.NETWORK, az="1a, 1c")
+    d.icon("t", "ecs_task", "Task", 1200, 180, C.COMPUTE, az="1aのみ")
     out = tmp_path / "zones.drawio"
     d.save(out)
     cells, page = check_case.load(out)
-    last = {c.id: re.sub(r"</[a-z]+>", "", c.value).split("<div>")[-1].strip() for c in cells if c.box}
-    assert last["sn"] == "1a, 1c, 1d" and last["node"] == last["db"] == "1a, 1c" and last["w"] == "1a"
-    assert "1a のみ" in last["t"]
+    lines = {c.id: [t for t in re.split(r"</?(?:div|span|i)[^>]*>", c.value) if t] for c in cells if c.box}
+    # a box: behind the name, on the name's own line
+    assert lines["sn"] == ["Private subnet (1a, 1c, 1d)"]
+    assert lines["pub"] == ["Public subnet (1a, 1c)", "10.0.0.0/24, 10.0.1.0/24"]
+    assert lines["vm"] == ["EC2 instance (2AZ)"] and lines["node"] == ["Node 1 (1a)", "m7i.large"]
+    assert lines["db"] == ["Aurora", "DB cluster (2AZ)"]
+    # an icon: behind a short name, else the last line
+    assert lines["nat"] == ["NAT gateway (2AZ)"] and lines["t"] == ["Task (1aのみ)"]
+    assert lines["w"] == ["Amazon Aurora", "ライター", "(1a)"] and lines["cache"] == ["Amazon ElastiCache", "(2AZ)"]
     ok = lambda a: check_case.check(a, cells, page, out, tmp_path)[0]  # noqa: E731
-    assert ok({"label_of": "aurora", "form": "service", "matches": "1a(?!,)"})
-    assert not ok({"label_of": "aurora", "matches": "1a(?!,)"})                       # the frame says 1a, 1c
-    assert ok({"label_of": "aurora", "matches": "1a(?!,)", "min": 1, "max": 1})
+    assert ok({"label_of": "aurora", "form": "service", "matches": r"\(1a\)"})
+    assert not ok({"label_of": "aurora", "matches": r"\(1a\)"})                       # the frame says (2AZ)
+    assert ok({"label_of": "aurora", "matches": r"\(1a\)", "min": 1, "max": 1})
     assert not ok({"label_of": "rds", "matches": "1a"})                               # nothing drawn: not a pass
 
 
@@ -394,7 +415,7 @@ def test_lint_subnet_rules(tmp_path):
     # a CIDR in the label, no fill and no zones
     d.group("sn-cidr", "Public subnet<div>10.0.1.0/24</div>", 140, 200, 1080, 150, C.PUBLIC_SUBNET,
             gricon="group_security_group")
-    # one tier as a box per zone: the labels differ only in the zone
+    # one tier as a box per zone, side by side
     d.subnet("sn-a", 140, 400, 420, 150, "app", az="1a")
     d.subnet("sn-c", 800, 400, 420, 150, "app", az="1c")
     out = tmp_path / "subnets.drawio"
@@ -410,6 +431,26 @@ def test_lint_subnet_rules(tmp_path):
     d.save(out)
     assert {f[2].split(":")[0] for f in _findings(out, "W", "subnet-per-az")} == {"sn-a", "sn-c"}
     assert {f[2].split()[0] for f in _findings(out, "W", "az-frame")} == {"az-a", "az-c"}
+
+
+@pytest.mark.parametrize("name, boxes, hit", [
+    # what the house style draws: two private tiers, one label, the same zones, one above the other
+    ("two-tiers", [("app", 100, 400, 820, "1a, 1c"), ("data", 320, 400, 820, "1a, 1c")], False),
+    ("one-zone", [("app", 100, 400, 820, "1a"), ("data", 320, 400, 820, "1a")], False),
+    ("counted", [("app", 100, 400, 820, "2AZ"), ("data", 320, 400, 820, "2AZ")], False),
+    # one tier drawn as a box per zone: stacked, side by side, and with labels that hide it
+    ("stacked", [("app", 100, 400, 820, "1a"), ("app", 320, 400, 820, "1c")], True),
+    ("beside", [("app", 100, 80, 400, "1a"), ("app", 100, 500, 400, "1c")], True),
+    ("beside-same-zones", [("app", 100, 80, 400, "1a, 1c"), ("data", 100, 500, 400, "1a, 1c")], True),
+    ("two-public", [("public", 100, 400, 820, "1a, 1c"), ("public", 320, 400, 820, "1a, 1c")], True)])
+def test_lint_tells_two_tiers_from_one_tier_drawn_twice(name, boxes, hit, tmp_path):
+    d = Diagram(width=1400, height=700)
+    d.group("vpc", "VPC", 40, 40, 1300, 600, C.VPC, gricon="group_vpc2")
+    for i, (tier, y, x, w, az) in enumerate(boxes):
+        d.subnet("sn-%d" % i, x, y, w, 200, tier, az=az)
+    out = tmp_path / (name + ".drawio")
+    d.save(out)
+    assert bool(_findings(out, "W", "subnet-tier")) is hit, _findings(out, None, None)
 
 
 def _tier(icons, az="1a, 1c"):
@@ -467,11 +508,13 @@ def test_lint_wants_the_levels_of_ecs_and_eks(tmp_path):
         d.frame("sv", "Amazon ECS<div>service</div>", 240, 210, 320, 200, C.COMPUTE, **svc)
         d.icon("t", "ecs_task", "Task<div><i>AWS Fargate</i></div>", 376, 280, C.COMPUTE, az="1a, 1c")
 
-    def on_ec2(d):
-        d.frame("cl", "Amazon ECS<div>cluster</div>", 160, 140, 480, 340, C.COMPUTE, **ecs)
-        d.group("vm", "EC2 instance", 200, 200, 400, 250, C.COMPUTE, **ec2)
-        d.frame("sv", "Amazon ECS<div>service</div>", 240, 260, 320, 160, C.COMPUTE, **svc)
-        d.icon("t", "ecs_task", "Task", 376, 320, C.COMPUTE)
+    def on_ec2(d, sv=(410, 200, 180, 240), task_y=284, with_task=True):
+        """The service crosses the instance box and the task stands where they cross."""
+        d.frame("cl", "Amazon ECS<div>cluster</div>", 160, 140, 480, 330, C.COMPUTE, **ecs)
+        d.group("vm", "EC2 instance", 190, 260, 420, 120, C.COMPUTE, **ec2)
+        d.frame("sv", "ECS service", *sv, C.COMPUTE, **svc)
+        if with_task:
+            d.icon("t", "ecs_task", "Task", 476, task_y, C.COMPUTE)
 
     def eks(node):
         def draw(d):
@@ -486,6 +529,163 @@ def test_lint_wants_the_levels_of_ecs_and_eks(tmp_path):
         d.icon("p", "container_1", "Pod<div><i>AWS Fargate</i></div>", 376, 280, C.COMPUTE, az="1a, 1c")
     assert found("fargate", fargate) == found("on-ec2", on_ec2) == found("eks", eks(True)) == found("eks-fargate", eks_fargate) == []
     assert found("eks-no-node", eks(False)) == ["cl"]
+    # the crossing form with a level missing
+    assert found("task-on-no-instance", lambda d: on_ec2(d, task_y=386)) == ["t ('Task') stands on no EC2 instance"]
+    assert found("service-without-task", lambda d: on_ec2(d, with_task=False)) == ["sv"]
+    assert [h.split(" stands")[0] for h in found("service-in-one-instance", lambda d: on_ec2(d, sv=(410, 265, 180, 110)))] == ["sv"]
+
+
+def _grid_page(grid, tmp_path, name="grid", extra=None):
+    """The grid in one tier of a VPC, sized as layout.md says."""
+    d = Diagram(width=grid.right + 200, height=grid.bottom + 200)
+    d.group("vpc", "VPC", grid.x - 70, grid.y - 120, grid.right + 70 - (grid.x - 70), grid.bottom + 60 - (grid.y - 120), C.VPC,
+            gricon="group_vpc2")
+    d.subnet("sn", grid.x - 40, grid.y - 60, grid.right + 40 - (grid.x - 40), grid.bottom + 30 - (grid.y - 60), "app", az="1a, 1c")
+    grid.draw(d)
+    if extra:
+        extra(d)
+    out = tmp_path / (name + ".drawio")
+    d.save(out)
+    return out
+
+
+def _eks_grid(**kw):
+    g = ContainerGrid("eks", 140, 160)
+    g.node_group()
+    g.node("Node 1", "1a", "m7i.large")
+    g.node("Node 2", "1c", "m7i.large")
+    g.column("frontend", 1)
+    g.column("api", kw.get("api", 2))
+    g.column("worker", [1, 0])
+    return g
+
+
+def _fargate_grid():
+    g = ContainerGrid("ecs", 140, 160)
+    g.zone("1a")
+    g.zone("1c")
+    g.column("web", 2)
+    g.column("api", 1, containers=["app", "log router"])
+    return g
+
+
+def _ec2_grid():
+    g = ContainerGrid("ecs", 140, 160)
+    g.node("EC2 instance", "1a, 1c")
+    g.column("web")
+    g.column("batch")
+    return g
+
+
+def _two_groups():
+    g = ContainerGrid("eks", 140, 160)
+    for name, zones in (("general", ("1a", "1c")), ("gpu", ("1a",))):
+        g.node_group(name)
+        for i, z in enumerate(zones, 1):
+            g.node("%s %d" % ("GPU node" if name == "gpu" else "Node", i), z)
+        g.column(name + "-a", 1)
+        g.column(name + "-b", 5)
+    return g
+
+
+@pytest.mark.parametrize("make", [_eks_grid, _fargate_grid, _ec2_grid, _two_groups], ids=lambda f: f.__name__.strip("_"))
+def test_a_container_grid_is_clean_and_holds_together(make, tmp_path):
+    """layout.md "ECS and EKS in detail": the columns cross the rows, a Pod or task stands where they cross."""
+    out = _grid_page(make(), tmp_path)
+    assert not [f for f in lintmod.lint(out) if f[0] in "EW" and f[1] != "page-margin"], lintmod.lint(out)
+    cells, _ = check_case.load(out)
+    rows = [c for c in cells if c.stencil == "group_ec2_instance_contents"]
+    cols = [c for c in cells if c.id.startswith(("dep-", "svc-"))]
+    units = [c for c in cells if re.match(r"(pod|task)-[\w-]+-\d+-\d+$", c.id)]
+    for u in units:
+        assert sum(u.inside(c) for c in cols) == 1 and (not rows or sum(u.inside(r) for r in rows) == 1), u.id
+    assert not any(c.inside(r) or r.inside(c) for c in cols for r in rows)
+
+
+def test_a_container_grid_counts_what_it_is_told(tmp_path):
+    ids = lambda g, name: {c.id: check_case._plain(c.value).split() for c in  # noqa: E731
+                           check_case.load(_grid_page(g, tmp_path, name))[0] if c.box}
+    eks = ids(_eks_grid(), "eks")
+    assert [i for i in eks if i.startswith("pod-api")] == ["pod-api-1-1", "pod-api-1-2", "pod-api-2-1", "pod-api-2-2"]
+    assert [i for i in eks if i.startswith("pod-worker")] == ["pod-worker-1-1"]               # 0: the crossing stays empty
+    assert eks["node-1"] == ["Node", "1", "(1a)", "m7i.large"] and "node-group" in eks
+    # up to three one by one, from four on one icon with the number
+    assert len([i for i in ids(_eks_grid(api=3), "three") if i.startswith("pod-api")]) == 6
+    four = ids(_eks_grid(api=[4, 1]), "four")
+    assert four["pod-api-1-1"] == ["Pod", "×4"] and four["pod-api-2-1"] == ["Pod"] and "pod-api-1-2" not in four
+    fargate = ids(_fargate_grid(), "fargate")
+    assert fargate["task-web-2-1"] == ["Task", "(1c)"] and fargate["task-api-1-1-c2"] == ["log", "router"]
+    assert fargate["cluster"] == ["Amazon", "ECS", "cluster", "AWS", "Fargate"]
+    groups = ids(_two_groups(), "groups")
+    assert groups["node-group-gpu"] == ["Node", "group", "gpu"] and groups["node-3"] == ["GPU", "node", "1", "(1a)"]
+
+
+def test_a_container_grid_one_row_and_the_side_exit():
+    """Names without numbers are one row for all the zones; an icon beside such a low cluster may stand under it."""
+    g = ContainerGrid("ecs", 140, 160)
+    g.zone("1a, 1c")
+    g.column("web")
+    g.column("api")
+    x, y = g.side(g.bottom + 40)
+    assert x == 1 and round(g.y + y * (g.bottom - g.y)) == g.bottom - 20
+    assert round(g.y + g.side(g.y + 90)[1] * (g.bottom - g.y)) == g.y + 90
+    assert g.side(0)[1] > 0
+
+
+def test_a_container_grid_refuses_what_it_cannot_draw():
+    with pytest.raises(ValueError, match="zone.. instead of node"):
+        ContainerGrid("fargate", 0, 0)
+    g = ContainerGrid("eks", 0, 0)
+    with pytest.raises(ValueError, match="at least one"):
+        g.right
+    g.node("Node 1", "1a")
+    with pytest.raises(ValueError, match="not both"):
+        g.zone("1c")
+    with pytest.raises(ValueError, match="comes before"):
+        g.node_group()
+    g.column("api", [1, 2])
+    with pytest.raises(ValueError, match="2 numbers for 1 rows"):
+        g.right
+    with pytest.raises(KeyError, match="no column 'web'"):
+        g._groups[0]["cols"][0]["each"] = 1
+        g.cx("web")
+
+
+def test_lint_still_finds_one_role_drawn_twice_in_a_cluster(tmp_path):
+    """Several Pods or tasks are right where the zone is named; in a box for all the zones they are one role twice."""
+    def grid(rows, each):
+        g = ContainerGrid("ecs", 140, 160)
+        for r in rows:
+            g.node("EC2 instance", r)
+        g.column("web", each)
+        g.column("batch")
+        return g
+    assert not _findings(_grid_page(grid(["1a", "1c"], 2), tmp_path, "rows"), None, "zone-twins")
+    hits = _findings(_grid_page(grid(["1a, 1c"], 2), tmp_path, "one-row"), "W", "zone-twins")
+    assert len(hits) == 1 and "task-web-1-1 and task-web-1-2" in hits[0][2]
+
+    def nat(d):
+        d.icon("n1", "nat_gateway", "NAT gateway", 160, 112, C.NETWORK, az="1a")
+        d.icon("n2", "nat_gateway", "NAT gateway", 400, 112, C.NETWORK, az="1c")
+    assert _findings(_grid_page(_eks_grid(), tmp_path, "nat", nat), "W", "zone-twins")
+
+
+def test_lint_counts_a_rows_name_as_contents(tmp_path):
+    """A node's name stands left of its Pods; air beside it, or under a name on top, is still a loose box."""
+    def row(x, y=180, w=600):
+        def draw(d):
+            d.group("node", "Node 1<div>m7i.large</div>", 120, 180, w, 120, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a")
+            d.icon("p", "container_1", "Pod", x, y + 24, C.COMPUTE)
+            d.icon("q", "container_1", "Pod", 120 + w - 90, y + 24, C.COMPUTE)
+        return draw
+
+    def left(name, icons):
+        out = tmp_path / (name + ".drawio")
+        _tier(icons).save(out)
+        return [f for f in _findings(out, "W", "loose-box") if "node" in f[2] and "left" in f[2]]
+    assert not left("row", row(320))
+    assert left("gap", row(480))
+    assert left("under", row(320, y=205))
 
 
 def test_lint_flags_a_load_balancer_outside_the_public_tier(tmp_path):
@@ -769,7 +969,7 @@ def test_lint_slack_rule_spares_the_grid_boxes(tmp_path):
     sideways; and a box may be as wide as its own label needs."""
     d = Diagram(width=1240, height=780)
     d.title("テスト図")
-    d.subnet("sn-pub", 40, 190, 1160, 240, "public", az="1a, 1c")
+    d.subnet("sn-pub", 40, 190, 1160, 215, "public", az="1a, 1c")
     d.service("alb", "elastic_load_balancing", "ALB", 596, 260, C.NETWORK, az="1a, 1c")
     d.subnet("sn-app", 40, 470, 1160, 280, "app", az="1a, 1c")
     d.service("a", "rds", "Amazon RDS<div><i>プライマリ</i></div>", 120, 580, C.DATABASE, az="1a")
@@ -782,8 +982,8 @@ def test_lint_slack_rule_spares_the_grid_boxes(tmp_path):
 
 
 def test_lint_allows_one_tier_width_across_vpcs(tmp_path):
-    """layout.md "Hub and several VPCs": the stacked VPCs have one tier width, set by the longest label, so a
-    tier with one icon in it has air at the sides. Wider than any label needs is still loose."""
+    """layout.md "Hub and several VPCs": the stacked VPCs have the grid's tier width, so a tier with one icon in
+    it has air at the sides. Wider than that is still loose."""
     def build(w):
         d = Diagram(width=w + 300, height=900)
         for n, tier, y in (("a", "app", 40), ("b", "private", 460)):
@@ -1324,8 +1524,8 @@ def test_every_example_has_a_case():
 
 
 def test_every_case_uses_known_assertions():
-    known = {"lint", "count", "count_box", "label_of", "inside", "outside", "inside_text", "outside_text", "edge",
-             "labels_english", "prose", "plain",
+    known = {"lint", "count", "count_box", "label_of", "crosses", "inside", "outside", "inside_text", "outside_text",
+             "edge", "labels_english", "prose", "plain",
              "steps", "no_branding", "no_text_matching", "text_matching", "role_italic", "files",
              "drawio_png", "page", "no_files", "generator_matching", "no_generator_matching",
              *check_case.RUN_CONTEXT}
@@ -1365,8 +1565,9 @@ def test_every_case_is_well_formed():
                         "no_handover_matching"):
                 if key in a:
                     re.compile(a[key])
-            if "edge" in a and "label_matches" in a["edge"]:
-                re.compile(a["edge"]["label_matches"])
+            for key in ("label_matches", "from_matches", "to_matches"):
+                if key in a.get("edge", {}):
+                    re.compile(a["edge"][key])
             if "max" in a:
                 assert a.get("min", 1) <= a["max"], "%s: %s can never hold" % (cid, a)
         for example, dest in (e.get("setup") or {}).get("build", {}).items():
@@ -1780,7 +1981,7 @@ def test_zone_frames_can_still_be_asked_for(tmp_path, monkeypatch):
     d.subnet("sn-db", sp - 390, top + 630, 780, 315, "data")
     d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", sp - 450, top - 70, 360, h + 100)
     d.az("az-c", "Availability Zone<div>ap-northeast-1c</div>", sp + 90, top - 70, 360, h + 100)
-    d.service("ic-alb", "elastic_load_balancing", "ALB", sp - 24, top + 50, C.NETWORK, label_pos="right", az="1a, 1c")
+    d.service("ic-alb", "elastic_load_balancing", "ALB<div>(2AZ)</div>", sp - 24, top + 50, C.NETWORK, label_pos="right")
     d.frame("cl", "Amazon ECS<div>cluster</div>", sp - 310, top + 280, 620, 280, C.COMPUTE, gricon="ecs")
     d.frame("sv", "Amazon ECS<div>service</div>", sp - 270, top + 340, 540, 190, C.COMPUTE, gricon="ecs_service")
     d.frame("db", "Aurora<div>DB cluster</div>", sp - 270, top + 690, 540, 225, C.DATABASE, gricon="aurora")
