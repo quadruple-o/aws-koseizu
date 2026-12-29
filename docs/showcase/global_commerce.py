@@ -81,7 +81,7 @@ for r, vx, zones in VPCS:
     d.subnet("sn-db-" + r, vx + 70, 1030, 600, 305, "data", az=zones)
     # EKS: cluster > Node > Pod. The nodes are EC2 instances in both zones with the same role, so ONE Node box.
     d.frame("cluster-" + r, "Amazon EKS<div>cluster</div>", sp - 200, 700, 400, 260, C.COMPUTE, gricon="eks")
-    d.group("node-" + r, "Managed node (Amazon EC2)", sp - 145, 760, 290, 170, C.COMPUTE,
+    d.group("node-" + r, "Managed node<div>Amazon EC2</div>", sp - 145, 760, 290, 170, C.COMPUTE,
             gricon="group_ec2_instance_contents", az=zones)
 
 # Only the primary has a DB cluster frame: the standby's readers are ONE icon.
@@ -222,7 +222,7 @@ end = d.steps([
     "通ったリクエストが大阪に届く。平常時は最小台数の EKS を拡張し、セカンダリクラスターをプライマリに昇格させる。",
 ], y0=36, spacing=(H - 36 - 220) // 11)
 
-d.note("サブネットは層ごとに 1 つの箱で描き、箱とアイコンのラベルにアベイラビリティゾーンを書いている。"
+d.note("サブネットのラベルはアベイラビリティゾーンの名前、アイコンの (2AZ) は動いているゾーンの数。"
        "同じ役割のもの（ALB、NAT gateway、Pod、大阪のリーダー）は 1 つにまとめ、役割が違うもの（東京のライターと"
        "リーダー）は分けた。大阪リージョンは同じ構成のスタンバイで、VPC エンドポイントと非同期処理（SQS、Lambda、"
        "DynamoDB）は東京側だけに描き、大阪側は省略した。"

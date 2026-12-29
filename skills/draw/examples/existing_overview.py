@@ -52,7 +52,7 @@ Layout grid (canvas 2772 x 1980, panel from x=2132; plain=True crops it to the p
                                                  1690  the audit box ..  1880 (602..1582)
 
     tiers   710 wide, the spine 300 px from the left border (the longest label,
-            "Private subnet (application)", ends 277 px in, so the spine passes
+            "Private subnet (1a, 1c, 1d)", ends 290 px in, so the spine passes
             beside it). The right 410 px hold the Lambda icon, 340 px right of the
             spine: its arrow to the Aurora cluster frame enters the frame's RIGHT
             face down the lane x=1240 (28 px from the frame, 28 from the Lambda

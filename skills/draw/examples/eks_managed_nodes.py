@@ -10,8 +10,9 @@ database fork. What EKS adds:
     the application tier, ONE solid Node box in it (`group()` with
     `group_ec2_instance_contents`), the Pod (`container_1`, line art: the
     package has no Pod icon) in that. The Node box says the zones for itself and
-    for the Pod. The managed node group is said in the Node's label and in the
-    step text, not drawn as another frame.
+    for the Pod: "(2AZ)". The managed node group is said in the Node's label and
+    in the step text, not drawn as another frame. A request that gives numbers or
+    names of nodes, Pods or Deployments gets `eks_nodes_and_pods.py` instead.
   * No `eks` service icon and no control plane: it runs in a VPC that AWS
     manages. A request about the control plane is reference/layout.md -> "ECS and
     EKS".
@@ -65,10 +66,10 @@ d.subnet("sn-app", X_ROW, 570, W_ROW, 350, "app", az=ZONES)
 d.subnet("sn-db", X_ROW, 960, W_ROW, 315, "data", az=ZONES)
 
 # The levels of EKS, outside in. The nodes are EC2 instances in both zones; they
-# have the same role, so they are ONE box that says "1a, 1c".
+# have the same role, so they are ONE box that says "(2AZ)".
 SP = 800                                    # the spine, the tiers' centre
 d.frame("cluster", "Amazon EKS<div>cluster</div>", SP - 200, 630, 400, 260, C.COMPUTE, gricon="eks")
-d.group("node", "Managed node (Amazon EC2)", SP - 145, 690, 290, 170, C.COMPUTE,
+d.group("node", "Managed node<div>Amazon EC2</div>", SP - 145, 690, 290, 170, C.COMPUTE,
         gricon="group_ec2_instance_contents", az=ZONES)
 d.frame("db-cluster", "Aurora DB cluster", SP - 220, 1020, 440, 225, C.DATABASE, gricon="aurora")
 
@@ -140,8 +141,8 @@ end = d.steps([
     "（ECR はインターフェース型、イメージのレイヤーは S3 のゲートウェイ型）。",
 ], y0=36, spacing=(H - 36 - 170) // 9)
 
-d.note("サブネットは層ごとに 1 つの箱で描き、箱とアイコンのラベルにアベイラビリティゾーンを書いている"
-       "（1a は ap-northeast-1a）。役割が同じものは 1 つにまとめ、役割が違うもの（ライターとリーダー）は"
+d.note("サブネットのラベルはアベイラビリティゾーンの名前（1a は ap-northeast-1a）、アイコンと箱の (2AZ) は"
+       "動いているゾーンの数。役割が同じものは 1 つにまとめ、役割が違うもの（ライターとリーダー）は"
        "分けている。破線の矢印はレプリケーションとイメージの取得を表す。", end + 4)
 
 d.save()   # to the path scripts/build.py passes; run on its own it writes nothing

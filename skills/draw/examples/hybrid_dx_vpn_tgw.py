@@ -14,7 +14,7 @@ Auto Scaling group frame.
     says its zones (`az="1a, 1c"`), and one role is one icon. The RDS primary
     (`1a`) and standby (`1c`) are two roles, so two icons.
   * The Auto Scaling group is a frame around ONE `instance2` glyph that says
-    `1a, 1c`. The load balancer's edge ends on the frame and the database edge
+    "(2AZ)". The load balancer's edge ends on the frame and the database edge
     starts on it.
 
     python scripts/build.py examples/hybrid_dx_vpn_tgw.py -o /tmp/hybrid_dx_vpn_tgw.drawio.png
@@ -38,9 +38,8 @@ panel starts 20 px right of it.
                                                    1150  tiers .. 1750 (600 wide)
                                                    1450  the spine
 
-    tiers    600 wide in both VPCs: twice the longest label's right end ("Private
-             subnet (application)" ends 277 px in) plus 20 px, so that the drop
-             through the application and data tiers passes beside it. 40 px
+    tiers    600 wide in both VPCs, the grid's width: the drop through the
+             application and data tiers passes beside their labels. 40 px
              apart, each sized to its content: the first glyph 60 or 80 px under
              its top (80 where a nw badge reaches up), 40 px from its lowest
              label to its bottom. Shared VPC: DNS 350..687, directory 727..957.
@@ -132,19 +131,18 @@ d.group("vpc-s", "Shared services VPC<div>10.1.0.0/16</div>", X_VPC, Y_VPC_S, W_
 d.group("vpc-p", "Production VPC<div>10.2.0.0/16</div>", X_VPC, Y_VPC_P, W_VPC, H_VPC_P, C.VPC, gricon="group_vpc2")
 
 # One box per tier per VPC, 40 px apart, each sized to its content (see the
-# docstring), labelled by what the tier holds and never by its CIDR. Both load
-# balancers here are internal, so their tier is private; the two private tiers
-# of one VPC are told apart by a label.
-for cid, tier, label, y, h in [
+# docstring). Both load balancers here are internal, so their tier is private. All
+# the private tiers have one label: what stands in them tells them apart.
+for cid, tier, y, h in [
     # shared services VPC: one DNS tier (both Resolver endpoints) and one directory tier
-    ("s-dns", "private", "Private subnet (DNS)", 350, 337),
-    ("s-ad", "private", "Private subnet (directory)", 727, 230),
+    ("s-dns", "private", 350, 337),
+    ("s-ad", "private", 727, 230),
     # production VPC: load balancer / application / data tiers
-    ("p-alb", "private", "Private subnet (load balancer)", 1097, 170),
-    ("p-app", "app", None, 1307, 280),
-    ("p-db", "data", None, 1627, 230),
+    ("p-alb", "private", 1097, 170),
+    ("p-app", "app", 1307, 280),
+    ("p-db", "data", 1627, 230),
 ]:
-    d.subnet("sn-" + cid, X_ROW, y, W_ROW, h, tier, label=label, az=ZONES)
+    d.subnet("sn-" + cid, X_ROW, y, W_ROW, h, tier, az=ZONES)
 
 # Auto Scaling group: one dashed orange frame in the application tier around the
 # one EC2 glyph, 60 px under the tier's top and 30 px above its bottom. 360 wide:
@@ -304,8 +302,8 @@ end = d.steps([
     "同期レプリケーションされ、障害時はスタンバイへ自動でフェイルオーバーする。スタンバイは読み取りには使えない。",
 ], y0=36, spacing=(H - 36 - 220) // 10)
 
-d.note("サブネットは CIDR ではなく層ごとに 1 つの箱で描き、箱とアイコンのラベルにアベイラビリティゾーンを書いている"
-       "（1a は ap-northeast-1a）。両ゾーンにまたがる 1 つのリソース（VPC アタッチメント、Resolver エンドポイント、"
+d.note("サブネットのラベルはアベイラビリティゾーンの名前（1a は ap-northeast-1a）、アイコンの (2AZ) は"
+       "動いているゾーンの数。両ゾーンにまたがる 1 つのリソース（VPC アタッチメント、Resolver エンドポイント、"
        "ディレクトリ、ロードバランサー、Auto Scaling group のインスタンス）は 1 つのアイコンにまとめ、"
        "ゾーンごとに実体が違う RDS のプライマリとスタンバイだけを分けている。"
        "破線は Amazon RDS の同期レプリケーションを表す。DNS と認証の戻り通信も同じ回線を通る。", end + 4)

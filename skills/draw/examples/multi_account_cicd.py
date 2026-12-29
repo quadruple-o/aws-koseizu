@@ -11,7 +11,7 @@ band across the top with two dashed buses dropping into the accounts, and the
 two identical workload accounts side by side.
 
   * Each workload VPC has two tiers (public, private), one `subnet()` box each
-    with its zones in the label; the ALB and the task icon say `1a, 1c`. ECS
+    with its zones in the label; the ALB and the task icon say "(2AZ)". ECS
     shows its levels (cluster > service > task), and every edge starts or ends
     on the SERVICE frame: requests at the top, the image pull at the right, the
     deploy edge at the left (reference/layout.md -> "ECS and EKS", "Services
@@ -299,8 +299,8 @@ end = d.steps([
 ], y0=36, spacing=(H - 36 - 220) // 8)
 
 d.note("破線はアカウントをまたぐ関係（ロールの引き受けとイメージの取得）、実線はアカウント内の処理と通信を表す。"
-       "サブネットは層ごとに 1 つの箱で描き、箱とアイコンのラベルにアベイラビリティゾーンを書いている"
-       "（1a は ap-northeast-1a）。"
+       "サブネットのラベルはアベイラビリティゾーンの名前（1a は ap-northeast-1a）、アイコンと箱の (2AZ) は"
+       "動いているゾーンの数。"
        "アカウント ID は意図的に記載していない。NAT gateway、VPC エンドポイント、データベースは省略した。", end + 4)
 # No footer: the page ends 30 px under the AWS Cloud box (layout.md -> "Margins").
 

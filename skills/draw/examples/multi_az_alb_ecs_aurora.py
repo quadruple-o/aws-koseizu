@@ -5,17 +5,19 @@ Copy this file, change the coordinates and the services. The grid, the edge /
 face assignment and the nested frames are the parts worth reusing.
 
   * The tiers are ROWS: public, private application, private data. One
-    `subnet()` box per tier for the whole VPC, its zones on the second line of
-    its label (`az="1a, 1c"`). There is no box per zone and no Availability Zone
-    frame.
-  * Every icon in a subnet says its zones too, and one ROLE is one icon: one
-    load balancer, one NAT gateway and one task icon, each `1a, 1c`. The Aurora
-    writer (`1a`) and reader (`1c`) are two roles, so they are two icons.
+    `subnet()` box per tier for the whole VPC, its zones in the label (`az="1a,
+    1c"`: "Private subnet (1a, 1c)"). There is no box per zone and no
+    Availability Zone frame.
+  * Every icon in a subnet has `az=` too, and one ROLE is one icon: one load
+    balancer, one NAT gateway and one task icon, for which the builder writes the
+    number, "ALB (2AZ)". The Aurora writer (`1a`) and reader (`1c`) are two
+    roles, so they are two icons, each with its zone.
   * ECS is drawn with its levels: the "Amazon ECS cluster" frame, the "Amazon
     ECS service" frame in it, the task icon in that. Requests, the database path
     and the endpoint arrow start and end on the SERVICE frame. On the EC2 launch
-    type the instance is one more box between the cluster and the service
-    (reference/layout.md -> "ECS and EKS").
+    type the service crosses the instance box, and with several services, tasks or
+    instances both become a grid: `ContainerGrid` (reference/layout.md -> "ECS and
+    EKS").
   * The spine is one vertical line at x=800: ALB -> service -> database. The
     ALB's label stands to the right of its glyph, so its bottom face is free.
   * The services reached over VPC endpoints are ONE `stage()` box beside the VPC
@@ -37,9 +39,10 @@ Layout grid (canvas 2080 x 1415, panel from x=1520)
     680 / 920  Aurora writer / reader              gateway, ALB, NAT gateway
     1190 endpoint box ..  1430                750  the task;  1120  the Aurora row
 
-    tiers    600 wide: twice the longest tier label ("Private subnet
-             (application)" ends 277 px in) plus 20 px, so that the spine passes
-             beside it. 40 px between the tiers, 30 px to the VPC border
+    tiers    600 wide: the spine passes beside every tier's label ("Private subnet
+             (1a, 1c, 1d)" ends 290 px in), and the ALB with its label and the
+             NAT gateway fit right of it. 40 px between the tiers, 30 px to the VPC
+             border
     cluster  600..1000 x 630..910, 60 px under the tier's top (its two-line label)
     service  640..960 x 690..880, 40 px inside the cluster, 60 px under its top.
              320 wide = twice its own label (140 px) plus 20 px: the spine enters
@@ -170,14 +173,14 @@ end = d.steps([
     "参照系のクエリはリーダーエンドポイントからリーダーインスタンス（1c）へ送る。ストレージ層で複製されて"
     "いて、ライターに障害が起きるとリーダーが自動的に昇格する。",
     "それ以外のインターネット向け通信は、自ゾーンの <b>NAT gateway</b> から <b>internet gateway</b> を経由して"
-    "出ていく。NAT gateway はゾーンごとに 1 つあり、図では 1 つのアイコンにまとめて 1a, 1c と書いている。",
+    "出ていく。NAT gateway はゾーンごとに 1 つあり、図では 1 つのアイコンにまとめて (2AZ) と書いている。",
     "<b>Amazon S3</b>、<b>Amazon ECR</b>、<b>Amazon Bedrock</b> への呼び出しは <b>VPC エンドポイント</b>"
     "を通る。3 つを 1 つの枠にまとめ、1 本の矢印で示している。S3 はゲートウェイ型、ECR と Bedrock は"
     "インターフェース型。",
 ], y0=36, spacing=(H - 36 - 170) // 8)
 
-d.note("サブネットは層ごとに 1 つの箱で描き、箱とアイコンのラベルにアベイラビリティゾーンを書いている"
-       "（1a は ap-northeast-1a）。役割が同じものは 1 つのアイコンにまとめ、役割が違うもの（ライターとリーダー）は"
+d.note("サブネットのラベルはアベイラビリティゾーンの名前（1a は ap-northeast-1a）、アイコンと箱の (2AZ) は"
+       "動いているゾーンの数。役割が同じものは 1 つのアイコンにまとめ、役割が違うもの（ライターとリーダー）は"
        "分けている。破線の矢印はレプリケーションを表す。", end + 4)
 
 d.save()   # to the path scripts/build.py passes; run on its own it writes nothing
