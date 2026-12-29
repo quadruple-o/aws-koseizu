@@ -866,7 +866,7 @@
       "expected_behavior": [
         "Draws the two Availability Zone frames the request asks for, as columns over the tiers (layout.md \"Availability Zone frames, when the request asks for them\"), and declares only az-frame with the user's words",
         "Everything else stays in the current style: one filled box per tier, NO tier name on a subnet (label=\"Private subnet\": the builder's NOTE says so when it is left out), ECS cluster > service > task, no redundancy box",
-        "What spans the zones stands between the frames (the load balancer), the writer and the reader stand in one frame each",
+        "What spans the zones stands between the frames (the load balancer); a task, a NAT gateway and the writer or the reader stand in each frame",
         "ECR comes with the ECS service: one \"VPC エンドポイント経由\" stage() box with ONE arrow",
         "The hand-over says in a line that the frames were drawn because the request asked for them"
       ],
@@ -885,9 +885,14 @@
         {"count": "ecs_service", "form": "group", "min": 1, "max": 1},
         {"inside": "ecs_service", "of": "ecs"},
         {"inside": "ecs_task", "of": "ecs_service"},
+        {"inside": "ecs_task", "of": "az"},
         {"count": "elastic_load_balancing", "form": "service", "min": 1, "max": 1},
         {"outside": "elastic_load_balancing", "of": "az"},
         {"count": "nat_gateway", "form": "icon", "min": 1, "max": 2},
+        {"count": "ecr", "min": 1, "max": 1},
+        {"inside": "ecr", "of": "stage"},
+        {"count": "s3", "min": 0, "max": 0},
+        {"count": "bedrock", "min": 0, "max": 0},
         {"count": "aurora", "form": "service", "min": 2, "max": 2},
         {"inside": "aurora", "form": "service", "of": "az"},
         {"role_italic": "aurora", "min": 2},

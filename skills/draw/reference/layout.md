@@ -1030,7 +1030,8 @@ else stays where the grid puts it:
                           that they end before the frame: "ALB<div>(2AZ)</div>", without az=
     in each column        SP - 180 and SP + 180: a copy per zone of what stands in
                           each one - the NAT gateway, the task, the node - and the
-                          writer and the reader
+                          writer and the reader. Between the frames the task would
+                          stand in no zone
     frames                they cross both zones: cluster SP -/+ 310, service
                           SP -/+ 270, Aurora SP -/+ 270 with a two-line label
                           ("Aurora<div>DB cluster</div>"), so that every label

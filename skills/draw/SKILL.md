@@ -297,7 +297,8 @@ constraint decides most of the layout.
 ### 4. Write the generator
 
 Copy the closest example in `examples/` and edit it; each docstring carries its
-grid numbers:
+grid numbers. For a new diagram, take out every service of the example that the
+request does not name (S3 and Bedrock in the first one; ECR stays with ECS):
 
 | Example | Covers |
 | --- | --- |
