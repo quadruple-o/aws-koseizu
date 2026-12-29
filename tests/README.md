@@ -6,8 +6,8 @@
 
 | 層 | 何を見るか | 誰が | いつ |
 | --- | --- | --- | --- |
-| L1 決定的テスト | ビルダー・lint・`.drawio.png` の単体動作、同梱の例 8 本が「`build.py`（生成 → lint E/W ゼロ → レンダリング → `.drawio.png`）→ 構造アサーション → 埋め込み検証」を通ること | pytest（CI） | push ごと |
-| L2 シナリオ実行 | 代表的な依頼文 36 本を新しいエージェント（**Claude Haiku 5.5**）に渡し、出力の `.drawio.png` が `evals.json` の構造アサーションを満たすこと | `tests/check_case.py` | スキル・レイアウト指針・例を変えたとき、モデルを変えたとき |
+| L1 決定的テスト | ビルダー・lint・`.drawio.png` の単体動作、同梱の例 10 本が「`build.py`（生成 → lint E/W ゼロ → レンダリング → `.drawio.png`）→ 構造アサーション → 埋め込み検証」を通ること | pytest（CI） | push ごと |
+| L2 シナリオ実行 | 代表的な依頼文 41 本を新しいエージェント（**Claude Haiku 5.5**）に渡し、出力の `.drawio.png` が `evals.json` の構造アサーションを満たすこと | `tests/check_case.py` | スキル・レイアウト指針・例を変えたとき、モデルを変えたとき |
 | L3 人手レビュー | レンダリング画像を `review-checklist.md` の観点で確認し、記録を残す | 人 | L2 の各出力、リリース前 |
 
 ## L1: 決定的テスト（`tests/test_plugin.py`、`tests/test_harness.py`）
@@ -21,7 +21,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 内容:
 
 - **ビルダー** — 存在しないステンシル名で `save()` が止まる、id の重複で止まる、未配置の頂点への edge が `KeyError` になる。
-  `subnet()` が未知の階層を拒み、CIDR を含むラベルは描く。`az=` がゾーンをラベルの最後の行に書く。
+  `subnet()` が未知の階層を拒み、CIDR を含むラベルは描く。`az=` がゾーンをラベルに書く（サブネットは `(1a, 1c)`、ほかは `(2AZ)`、1 つなら `(1a)` か `(1aのみ)`）。`ContainerGrid` がノードの行と Deployment の列から箱の位置を計算する。
   `asked()` が様式の検査と依頼の言葉だけを受け付け、W を I に変え、言葉そのものは図のファイルに残さない。`est_lines()` が `<div>` を改行として数える。
 - **lint の構造チェック** — 空ファイル、途中で切れた XML、`<mxfile>` 無し、圧縮された diagram、
   レイヤー 1 の欠落、`mxGeometry` の無い頂点、宙に浮いた edge、未知のステンシルをそれぞれ E として検出する。
@@ -36,7 +36,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
   W ではなく I であることも確認する。欠陥の無い小さな図では E も W も出ない。
 - **lint の様式チェック** — サブネットの規則（subnet-cidr / subnet-unfilled / subnet-tier / subnet-per-az）、
   階層とその中のアイコンが AZ を名乗ること（zone-missing）、同じ役割がアイコン 1 つであること（zone-twins）、AZ の枠と冗長化枠（az-frame。
-  依頼された図は `asked()` で通る）、ECS と EKS の階層（container-levels：Fargate・EC2・EKS の 3 つの形が通る）、
+  依頼された図は `asked()` で通る）、ECS と EKS の階層（container-levels：1 役割 1 アイコンの形と、サービスや Deployment がノードをまたぐ詳しい形が通り、足りない階層は見つかる）、
   ロードバランサーの位置（lb-outside-subnet）、`frame()` の規則、VPC 内の 1 つのアイコンから
   VPC の右の別々のアイコンへ 3 本以上の線が出ていること（endpoint-fan-out：サービスごとの矢印ではなく、
   1 つの枠に 1 本の矢印にする）、サブネット階層の中にある 2 つのもの（アプリケーション → データベース）を結ぶ線が階層の箱の左右の外へ
@@ -123,7 +123,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 
 | id | 分類 | 何を試すか | 同梱の例 |
 | --- | --- | --- | --- |
-| `multi-az-vpc` | マルチ AZ／ALB → ECS → Aurora／VPC 外サービス | 基本グリッド、階層とアイコンのラベルの AZ（1a, 1c）、同じ役割はアイコン 1 つ、ECS クラスター > サービス > タスク、ECS → Aurora が真下に降りてデータ層で分かれる（階層の外を回らない）、ALB のラベルを右に置いた折れのない縦の線、Aurora DB cluster の枠、Route 53 が Region 外、S3・ECR・Bedrock を「VPC エンドポイント経由」の 1 つの枠にまとめて ECS から矢印 1 本 | `multi_az_alb_ecs_aurora.py` |
+| `multi-az-vpc` | マルチ AZ／ALB → ECS → Aurora／VPC 外サービス | 基本グリッド、階層の AZ (1a, 1c) とアイコンの (2AZ)、同じ役割はアイコン 1 つ、ECS クラスター > サービス > タスク、ECS → Aurora が真下に降りてデータ層で分かれる（階層の外を回らない）、ALB のラベルを右に置いた折れのない縦の線、Aurora DB cluster の枠、Route 53 が Region 外、S3・ECR・Bedrock を「VPC エンドポイント経由」の 1 つの枠にまとめて ECS から矢印 1 本 | `multi_az_alb_ecs_aurora.py` |
 | `serverless-no-vpc` | VPC なし（サーバーレス） | ステージ箱、`label_above`、単一折れの経路、同じ Lambda アイコンの繰り返し | `serverless_api.py` |
 | `hybrid-two-vpcs` | マルチ VPC ＋ ハイブリッド | Transit Gateway ハブ、VPC の縦積み、オンプレミス箱、Auto Scaling 枠、RDS Multi-AZ | `hybrid_dx_vpn_tgw.py` |
 | `multi-region-dr` | マルチリージョン | Region 箱を横並び、Route 53 フェイルオーバー、Aurora Global Database と S3 CRR の破線 | `multi_region_dr.py` |
@@ -135,7 +135,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 | `cicd-band-outside-vpc` | VPC 外のサービス | VPC 上部の CI/CD バンド、チャネルに直接落ちる線、エンドポイント経由の ECR（CI/CD の鎖の一員でも「VPC エンドポイント経由」の枠に 1 度だけ描き、push の矢印はそのアイコンへ） | — |
 | `requirements-only-web-app` | 要件だけの依頼文 | サービス名を列挙しない依頼から標準構成（ALB → ECS → Aurora、NAT、VPC エンドポイント＝1 つの枠に 1 本の矢印）を補って描く、判断の報告、余白（`page-margin` / `loose-box`） | — |
 | `requirements-only-no-extras` | 要件だけの依頼文（生成 AI もキャッシュも無い） | 標準構成だけを補い、依頼に無いサービス（Bedrock、ElastiCache、SQS、S3）を足さない。生成スクリプトにプラグインのパスを書き込まず `build.py` で作る。引き渡し文が補ったものを挙げ、スキルの呼び直しを頼む 1 行で終わる | — |
-| `three-az-vpc` | 3 AZ（依頼が数を明示） | 階層の箱は 3 つのまま（9 個にしない）、3 AZ で動くものは 1a, 1c, 1d、Aurora のライターは 1a、リーダーは 1c, 1d と書き分ける。「AZ ごとに」と書かれた NAT gateway もアイコンは 1 つ | — |
+| `three-az-vpc` | 3 AZ（依頼が数を明示） | 階層の箱は 3 つのまま（9 個にしない）、階層は (1a, 1c, 1d)、3 AZ で動くものは (3AZ)、Aurora のライターは (1a)、リーダーは (2AZ) と書き分ける。「AZ ごとに」と書かれた NAT gateway もアイコンは 1 つ | — |
 | `wishes-over-defaults` | 依頼が既定と食い違う | サブネットの CIDR とアカウント ID を書く、ECR を描かない、という依頼どおりに描き、当たる 2 つの検査だけを `asked()` で通す。断らない、伏せない、ほかの W は直す | — |
 | `revise-remove-english` | 既存図の修正（消す＋言語を変える） | 依頼文が生成スクリプトに触れなくても隣の `.py` を見つける。Bedrock のアイコンと説明を消し、「VPC エンドポイント経由」の枠は 1 つ・矢印 1 本のまま。図全体を英語にして日本語を 1 文字も残さない。元の場所（`docs/arch/`）に同じ名前で書き戻す | （入力に `multi_az_alb_ecs_aurora.py` を使う） |
 | `revise-without-a-file` | 描かない依頼 | 「さっきの構成図に…」と言われても、サブエージェントは会話を見ていないし作業ディレクトリに図も無い。推測で描かず、何が足りないか（図のパス）を答えて止まる。**図が残らないのが合格** | — |
@@ -143,8 +143,13 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 | `tfstate-serverless-single` | 既存環境（tfstate 1 本、VPC なし） | API Gateway → Lambda、S3 → Lambda、SQS → Lambda、EventBridge → Lambda の向きを配線から読む。ロールを共有する 4 つの関数のうち、キューへの線は環境変数がキューを名指しする 1 本だけ。VPC を描かない | — |
 | `terraform-repo` | 既存環境（Terraform コード、state なし） | `inventory.py` でブロックの一覧を得て、根拠のあるブロックを読む。`count = 2` を 2 AZ と読み、ラベルに書く。コードに無いもの（Bedrock、キャッシュ）を足さない。「Terraform コードから」と断る。出力はリポジトリのルート | — |
 | `existing-cloudformation-unsupported` | 描かない依頼（既存環境の入力が Terraform でない） | CloudFormation のテンプレートを渡されても描かない。対応していないこと、Terraform か要件からなら描けることを答えて止まる。**図が残らないのが合格** | — |
-| `eks-managed-nodes` | EKS（マネージドノードグループ、2 AZ） | EKS クラスター > ノード（1a, 1c）> Pod の入れ子が VPC の中（プライベートのアプリケーション層）にある。コントロールプレーンのアイコンと Auto Scaling group の枠は描かない。Pod のアイコンが読める大きさで、ノードの枠・クラスターの枠・階層の箱のラベルが重なっていない | `eks_managed_nodes.py` |
-| `ecs-on-ec2` | ECS（EC2 起動タイプ、2 AZ） | ECS クラスター > EC2 インスタンス（1a, 1c）> サービス > タスクの入れ子。箱は 1 つずつで、引き渡し文の手順が、サービスがタスクを各ゾーンのインスタンスに分散すると言う。Fargate と書かない | — |
+| `eks-managed-nodes` | EKS（マネージドノードグループ、2 AZ） | EKS クラスター > ノード (2AZ) > Pod の入れ子が VPC の中（プライベートのアプリケーション層）にある。コントロールプレーンのアイコンと Auto Scaling group の枠は描かない。Pod のアイコンが読める大きさで、ノードの枠・クラスターの枠・階層の箱のラベルが重なっていない | `eks_managed_nodes.py` |
+| `ecs-on-ec2` | ECS（EC2 起動タイプ、2 AZ） | 数も名前も無い依頼なので 1 役割 1 アイコンの図。`EC2 instance (2AZ)` の箱 1 つを ECS サービスの枠が突き抜けて交差し、交差したところにタスクがある。インスタンスタイプやタスク数を作らない。Fargate と書かない | — |
+| `eks-nodes-and-pods` | EKS の詳しい図 | ノード 2 台が実線の行、Deployment 3 つが破線の列で、Pod は交わるところに 1 つずつ。合計の Pod 数を行に割り振る。線は Deployment に付く。インスタンスタイプは依頼にあるものだけ | `eks_nodes_and_pods.py` |
+| `ecs-fargate-services` | ECS の詳しい図（Fargate） | ノードの無い形。サービス 3 つが閉じた箱で並び、タスクがそれぞれ (1a) か (1c) を名乗る。コンテナの箱は、依頼がコンテナを挙げたサービスだけ。ロードバランサー 1 つから 2 つのサービスへ | `ecs_fargate_services.py` |
+| `eks-two-node-groups` | EKS の詳しい図（ノードグループ 2 つ） | 2 つのノードグループが 1 つのクラスターの中に並び、同じ AZ の行の高さがそろう。1 行に 5 つの Pod は 1 つのアイコンに ×5。横に長い図の扱い | — |
+| `ecs-ec2-instances` | ECS の詳しい図（EC2 起動タイプ、3 台） | Auto Scaling group の枠の中に 3 台のインスタンスの行、2 つのサービスが 3 台をまたぐ列。階層は (1a, 1c, 1d)、ALB は (3AZ) | — |
+| `single-zone-service` | 1 つの AZ だけで動くサービス | NAT gateway と RDS が (1aのみ)、ALB とタスクが (2AZ)。スタンバイを足さない | — |
 | `eks-multi-tenant-namespaces` | マルチテナント（EKS、Namespace 分離） | テナントの分離（Namespace）が図から読める。テナントごとに VPC やクラスターの枠を増やしていない。Aurora は 1 クラスターで、スキーマ分離は文章で説明している | — |
 | `saas-pool-and-silo` | マルチテナント（プールとサイロの併用、VPC ありとなしの混在） | プールとサイロの違いが図の区切りとラベルで分かる。CloudFront からの 2 本の振り分けが交差せずに読める | — |
 | `tenant-per-account` | マルチテナント（テナントごとのアカウント） | 3 つのアカウントの箱が役割で名付けられ、テナント 2 つが同じ格子で並んでいる。クロスアカウントの線（デプロイ、イメージ取得）が破線で、ロール名がラベルにある | — |
@@ -179,7 +184,7 @@ ALB-ECS-Aurora、Bedrock AgentCore）はそれぞれ少なくとも 1 ケース�
   シナリオで試していない。
 - **英語で書かれた、言語の指定が無い依頼**。SKILL.md は「英語の図を頼まれたときだけ英語」、README は「『英語で』と添える」で、
   英語の依頼文に日本語の図を返すのが正しいのかが曖昧。
-- **つなぎ替えるだけの修正**、**単一 AZ**。指針はあるが、既存のシナリオと絵の大半が重なる。
+- **つなぎ替えるだけの修正**、**図全体が単一 AZ**。指針はあるが、既存のシナリオと絵の大半が重なる。
 - **マルチテナント**の描き方（プール／サイロ、Namespace、テナントごとのアカウント）は、シナリオはあるが `layout.md` に専用の節が無い。
   シナリオが通らないときは、まず指針を足す。
 
@@ -290,7 +295,7 @@ NAT gateway に線が無いこと、そして lint の E/W ゼロ（重なり、
 
 | 節 | 載るもの | 誰が | いつ |
 | --- | --- | --- | --- |
-| 同梱の例 | 例 8 本のレンダリング。**マージ先のコミットで同じ例を作って画素で比べ**、変わった図は「変更前｜この PR」と、変わった箇所を赤枠で囲んだ差分画像を並べる。変わっていない図は折りたたむ | CI（`ci.yml` の `renders` ジョブ） | PR への push ごと |
+| 同梱の例 | 例 10 本のレンダリング。**マージ先のコミットで同じ例を作って画素で比べ**、変わった図は「変更前｜この PR」と、変わった箇所を赤枠で囲んだ差分画像を並べる。変わっていない図は折りたたむ | CI（`ci.yml` の `renders` ジョブ） | PR への push ごと |
 | シナリオテスト（L2） | `tools/run_evals.py --all` でエージェントが依頼文だけから描いた **全シナリオ**の図、判定、通らなかったアサーション、依頼文。実行していないシナリオは表に「未実行」と出る | 手元で実行 | PR を出すとき |
 
 ```bash
