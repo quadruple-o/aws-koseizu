@@ -15,7 +15,7 @@ directory.
 - Names that do not exist
 - Names that draw the wrong thing
 - One service, many instances
-- Amazon ECS: the service is one icon
+- Amazon ECS and Amazon EKS: icons for the levels
 - Load balancers: one ordinary icon
 - Group icons
 - Probing a name
@@ -35,7 +35,7 @@ Use `icon()` only where the package ships no service icon:
 | EC2 instances in a subnet | `instance2` (one), `instances` (several) |
 | RDS instance roles | `service("rds")` / `service("aurora")` with the role in the italic sub-label (*プライマリ* / *スタンバイ* / *リーダー*). The `db_instance` (M) / `db_instance_standby` (S) / `db_instance_read_replica` (R) cylinders only where the diagram's subject IS the instance roles — see "One service, many instances" |
 | Route 53 components | `route_53_resolver`, `route_53_resolver_dns_firewall`, `hosted_zone` |
-| Components inside their own service's boundary | `lambda_function`, `cloudfront_functions`, `glue_crawlers`, `glue_data_catalog`, `eventbridge_scheduler`, `queue`, `topic`, `container_1`; `ecs_task` / `ecs_service` only where the subject is the inside of a service — see "Amazon ECS: the service is one icon"; `application_load_balancer` / `network_load_balancer` — only where a diagram really is about the nodes; the load balancer itself is a service icon, see "Load balancers: one ordinary icon" |
+| Components inside their own service's boundary | `lambda_function`, `cloudfront_functions`, `glue_crawlers`, `glue_data_catalog`, `eventbridge_scheduler`, `queue`, `topic`, `container_1` (a Pod, a container), `ecs_task`; `application_load_balancer` / `network_load_balancer` — only where a diagram really is about the nodes; the load balancer itself is a service icon, see "Load balancers: one ordinary icon" |
 | Generic actors and devices, in `C.DARK` | `users`, `user`, `client`, `mobile_client`, `internet`, `internet_alt1`, `internet_alt2`, `traditional_server`, `office_building`, `generic_application`, `generic_database`, `generic_firewall`; sensors `sensor`, `iot_thing_*` in `C.IOT`. A generic icon for something the request does not place on AWS (an in-house API, a SaaS) stands OUTSIDE the AWS Cloud box - in a Corporate data center box when it is in-house (layout.md "Services outside the VPC") |
 
 **A sub-resource name standing on its own is the trap.** `cloudwatch_logs`,
@@ -96,13 +96,13 @@ thing" lists the near misses.
 
 | Service | Stencil name | Notes |
 | --- | --- | --- |
-| Transit Gateway | `transit_gateway` S; `transit_gateway_attachment` R | One attachment per VPC, in the band between the VPC border and the AZ boxes, level with the first tier's icon row |
+| Transit Gateway | `transit_gateway` S; `transit_gateway_attachment` R | One attachment per VPC, in the band between the VPC border and the tiers, level with the first tier's icon row |
 | Direct Connect | `direct_connect` S | No stencil for the Direct Connect gateway (the package has a resource icon for it); describe it in the step text |
 | Site-to-Site VPN, Client VPN | `site_to_site_vpn` S, `client_vpn` S; `customer_gateway`, `vpn_gateway`, `vpn_connection` R | |
 | Route 53 | `route_53` S; `route_53_resolver`, `route_53_resolver_dns_firewall`, `hosted_zone` R | The official hybrid-DNS diagram draws Resolver endpoints as line art too |
 | Directory Service, Managed Microsoft AD | `directory_service` S + italic sub-label | No Managed Microsoft AD stencil (the package has one) |
-| EKS | `eks` S | No pod or node icon anywhere: pod → `container_1` R; node → `instance2` R or a `group_ec2_instance_contents` boundary; cluster → `frame(gricon="eks")` in the VPC (`layout.md` → "EKS cluster frame"), and the `eks` service square only for a control plane the request asks for, outside the VPC; managed node group → said in the node label, not a frame. `eks_cloud`, `eks_anywhere`, `eks_distro` are other products |
-| ECS, Fargate | `ecs` S everywhere, inside a VPC or not: one square on the corridor, in a `multi_az()` box, with the level in the italic sub-label (*サービス* / *タスク*) — "Amazon ECS: the service is one icon". `frame(gricon="ecs")` only for a cluster that holds SEVERAL service icons. `fargate` S is the product glyph, for a diagram about Fargate itself; `container_1` ... `container_3` R for containers inside a task | `C.COMPUTE` |
+| EKS | `frame(gricon="eks")` for the cluster, `group_ec2_instance_contents` for the node, `container_1` R for the Pod — "Amazon ECS and Amazon EKS". `eks` S for a control plane the request asks for, or for EKS as one step outside a VPC. `eks_cloud`, `eks_anywhere`, `eks_distro` are other products | `C.COMPUTE` |
+| ECS, Fargate | `frame(gricon="ecs")` for the cluster, `frame(gricon="ecs_service")` for the service, `ecs_task` R for the task — same section. `ecs` S for ECS as one step outside a VPC. `fargate` S is the product glyph, for a diagram about Fargate itself; `container_1` ... `container_3` R for containers inside a task | `C.COMPUTE` |
 | ECR | `ecr` S; `container_registry_image`, `registry` R | |
 | CodePipeline, CodeBuild, CodeDeploy, CodeCommit, CodeArtifact, X-Ray | same names S (`xray`) | `C.DEV_TOOLS` |
 | CodeConnections | none, in draw.io or in the package | Edge label or step text; `codestar` is the retired CodeStar glyph |
@@ -156,7 +156,7 @@ not in the tables above.
 
 | Wanted | Do not use | Use |
 | --- | --- | --- |
-| Amazon ECS as one icon | `icon("ecs_service")` or `icon("ecs_task")` — the official resource glyphs (a stack of cards, one card) do not read as ECS on their own | `service("ecs")`, the filled square, with the level in the italic sub-label ("Amazon ECS: the service is one icon") |
+| Amazon ECS as one icon | `icon("ecs_service")` or `icon("ecs_task")` on its own — a stack of cards, one card, which do not read as ECS without the frames around them | in a VPC the levels (cluster > service > task); outside one `service("ecs")`, the filled square |
 | Amazon Aurora | `aurora_instance`, `aurora_instance_alt` — the "Amazon Aurora" wordmark, illegible at diagram size | `aurora` (cylinder with a spark) for every instance, role in the sub-label |
 | RDS instance | `rds_instance`, `rds_instance_alt`, `rds_postgresql_instance` ... — wordmarks | `db_instance` / `db_instance_standby` / `db_instance_read_replica`, or `service("rds")` |
 | EC2 instance | `instance` — an empty rounded square | `instance2` (chip); `ec2` is the service glyph, `instances` a stack |
@@ -169,8 +169,8 @@ not in the tables above.
 | SageMaker AI | `sagemaker_2` — that is the unified Amazon SageMaker platform | `sagemaker` |
 | People | `users` via `service()` (a dark block), `illustration_users` (draw.io-only) | `icon("users")`, `icon("user")` |
 | Any actor or device via `service()` | the fill is `C.DARK`, so a navy block | `icon()` |
-| Application Load Balancer | `elastic_load_balancing` via `icon()` — a service glyph as line art, and a filled square per AZ, which reads as two load balancers | always `service("elastic_load_balancing")` labelled `ALB`, on the corridor inside the tier its nodes live in, in a `multi_az()` box — see "Load balancers: one ordinary icon" |
-| Availability Zone | `group_availability_zone` — exists in draw.io (pin glyph); the package has no AZ group icon | `az()`, no group icon |
+| Application Load Balancer | `elastic_load_balancing` via `icon()` — a service glyph as line art, and a filled square per AZ, which reads as two load balancers | always `service("elastic_load_balancing")` labelled `ALB` with its zones, on the spine of the tier its nodes live in — see "Load balancers: one ordinary icon" |
+| Availability Zone | `group_availability_zone` — exists in draw.io (pin glyph); the package has no AZ group icon | the zones in the labels (`az=`); `az()`, no group icon, when the request asks for the frames |
 | VPC | `group_vpc` — cloud with a lock, earlier artwork | `group_vpc2` (cloud with a shield) |
 | ElastiCache engine | `service("elasticache_for_valkey")` — an engine glyph on a square | `service("elasticache")` + italic engine; `icon("elasticache_for_valkey")` only to tell engines apart |
 | Corporate data center as an icon | `corporate_data_center`, `corporate_data_center2` — draw.io-only glyphs | the `group_corporate_data_center` boundary, or `office_building` |
@@ -195,7 +195,7 @@ and it keeps every instance recognisable as the same product.
   thing runs on a capability and the request names it (an MCP server), it
   takes the italic second line like any service.
   `examples/agentcore_agent.py` is the worked example.
-- **Aurora.** `aurora` twice, *ライターインスタンス* / *リーダーインスタンス*.
+- **Aurora.** `aurora` twice, *ライター* / *リーダー*, each with its own zone.
 - **RDS Multi-AZ and read replicas.** Draw the instances as ordinary
   `service("rds")` / `service("aurora")` squares with the role in the italic
   sub-label (*プライマリ* / *スタンバイ* / *リーダー*) — the reader knows the
@@ -208,38 +208,30 @@ and it keeps every instance recognisable as the same product.
 - **ElastiCache.** `service("elasticache")` with *Valkey プライマリ* / *Valkey
   レプリカ*; an engine resource icon on a square is a form AWS does not ship.
 
-## Amazon ECS: the service is one icon
+## Amazon ECS and Amazon EKS: icons for the levels
 
-ECS is three nested things - a cluster, the services in it, the tasks a
-service keeps running - and a diagram does NOT draw all three. Three dashed
-boxes around one square is three names for one deployment. Draw the level the
-diagram is about, as one ordinary `service("ecs")` square on the corridor,
-and say which level it is in the italic sub-label:
+A container workload in a VPC shows its levels, one box inside the other. The
+calls, the sizes and where the edges attach are in `reference/layout.md` → "ECS
+and EKS"; these are the glyphs:
 
-| What the diagram is about | Drawn as | Label |
+| Level | Drawn as | Label |
 | --- | --- | --- |
-| The service (almost always) | one `service("ecs")` on the corridor, in a `multi_az()` box | `Amazon ECS<div><i>サービス</i></div>` |
-| One task, when the subject really is a single task | one `service("ecs")`, same place | `Amazon ECS<div><i>タスク</i></div>` |
-| The cluster, when several services share it and the diagram shows them | `frame(.., C.COMPUTE, gricon="ecs")` around the SEVERAL service icons | `Amazon ECS cluster` |
+| ECS cluster | `frame(.., C.COMPUTE, gricon="ecs")` | `Amazon ECS<div>cluster</div>` |
+| EC2 instance (EC2 launch type) | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents", az=..)` | `EC2 instance` |
+| ECS service | `frame(.., C.COMPUTE, gricon="ecs_service")` | `Amazon ECS<div>service</div>` |
+| ECS task | `icon("ecs_task")` | `Task<div><i>AWS Fargate</i></div>`, or the application's name in italics |
+| EKS cluster | `frame(.., C.COMPUTE, gricon="eks")` | `Amazon EKS<div>cluster</div>` |
+| EKS node | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents", az=..)` | `Managed node (Amazon EC2)` |
+| Pod | `icon("container_1")` | `Pod<div><i>Web アプリ</i></div>` |
 
-The launch type goes in the step panel, or on a second italic line
-(*AWS Fargate*) when the corridor is wide enough to hold it - never as a
-`fargate` square beside the ECS one. Edges to and from "ECS" attach to that
-one icon or to its redundancy box: the load balancer into its top face, ONE
-arrow from the right-face centre to the box that groups the regional services,
-and the database path down from the box's bottom-face centre
-(`reference/layout.md` → "The application -> database path").
-
-`icon("ecs_task")` and `icon("ecs_service")` (one card, a stack of cards) stay
-in the package for a diagram whose subject is the inside of a service - a task
-definition, sidecars - and are not the default. `lint.py` reports
-`frame-restates-icon` for the old cluster-service-task nest.
+The package has no Pod, node or namespace icon. The launch type is a word in a
+label, never a `fargate` square beside the task.
 
 ## Load balancers: one ordinary icon
 
 A load balancer is one `service("elastic_load_balancing")` square, labelled
 `ALB` (or `NLB`), with the role in an italic sub-label (*インターネット向け* /
-*内部向け*) where the corridor is wide enough for it. Where it stands, where
+*内部向け*) and its zones under it. Where it stands, where
 its label goes and what happens when the public tier is left out is in
 `reference/layout.md` → "Load balancers".
 
@@ -252,7 +244,7 @@ the same picture for the other types.
 
 `group(gricon=...)` takes these names, and `frame(gricon=...)` takes any
 service or resource stencil as well — the group shape draws a non-group
-stencil as line art in the stroke colour, which is how the ECS and Aurora
+stencil as line art in the stroke colour, which is how the ECS, EKS and Aurora
 frames get their corner glyphs. Official counterparts are the
 `Architecture-Group-Icons` SVGs; strokes are in `reference/style.md` →
 "Exact values".
@@ -265,13 +257,13 @@ frames get their corner glyphs. Official counterparts are the
 | `group_vpc2` | cloud with shield | VPC; `group_vpc` (cloud with lock) is the older glyph | `C.VPC`, solid |
 | `group_security_group` | padlock | Public and private subnet. Despite its name this is the glyph of the official subnet group icons, and draw.io's own subnet templates use it | `C.PUBLIC_SUBNET` / `C.PRIVATE_SUBNET`, solid |
 | `group_subnet` | cloud with network | Subnet, older glyph; still legible | same |
-| none | — | Availability Zone: no official group icon. `az()` draws the dashed box with a centred label; `group_availability_zone` exists in draw.io only | `C.AZ`, `dash="4 3"` |
+| none | — | Availability Zone: not framed by default (the zones are in the labels) and no official group icon. `az()` draws the dashed box for a request that asks for it; `group_availability_zone` exists in draw.io only | `C.AZ`, `dash="4 3"` |
 | `group_corporate_data_center` | building | Corporate data center | `C.ONPREM`, solid |
 | `group_on_premise` | server rack | Server contents — an on-premises server room | `C.ONPREM`, solid |
-| `group_auto_scaling_group` | arrows | Auto Scaling group; a `frame()` that straddles the AZ boxes rather than nesting in one | `C.ASG`, dashed |
-| `ecs`, `aurora` | hexagon, cylinder with sparkles — line art, not a filled square | the corner glyph of an ECS **cluster** frame (several services) or an Aurora DB cluster frame (`frame()`); no official group icon exists for these, the official PDFs use the service glyph the same way | `C.COMPUTE` / `C.DATABASE`, dashed |
+| `group_auto_scaling_group` | arrows | Auto Scaling group, a `frame()` inside the application tier | `C.ASG`, dashed |
+| `ecs`, `ecs_service`, `eks`, `aurora` | line art, not a filled square | the corner glyph of an ECS cluster, an ECS service, an EKS cluster or an Aurora DB cluster frame (`frame()`); no official group icon exists for these, the official PDFs use the service glyph the same way | `C.COMPUTE` / `C.DATABASE`, dashed |
 | `elastic_load_balancing` | connected circles | the Application / Network Load Balancer itself, as a `service()` square; `group_elastic_load_balancing` is a draw.io-only filled square, not this | `C.NETWORK` |
-| `group_ec2_instance_contents` | chip | EC2 instance contents, e.g. a node with pods inside | `#ED7100`, solid |
+| `group_ec2_instance_contents` | chip | EC2 instance contents: a node with its Pods, an instance with its ECS tasks | `#ED7100`, solid |
 | `group_spot_fleet` | target | Spot Fleet | `#ED7100`, solid |
 | `group_account` | shapes | AWS account | `C.ACCOUNT`, solid |
 | `group_iot_greengrass_deployment` | ring | IoT Greengrass deployment | `C.IOT`, solid |

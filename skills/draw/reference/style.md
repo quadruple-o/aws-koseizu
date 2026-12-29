@@ -38,9 +38,8 @@ those, match it deliberately; do not mix the two.
 | --- | --- |
 | Service icons | Filled colour square with the product glyph, label centred underneath in dark text, optional italic sub-label. No rounded container, no category word. Line art only where the package has no service icon (`reference/icons.md`) |
 | Boundaries | Thin coloured border, group icon in the top-left corner, label in dark text beside it — never in the border colour. Region dashed; VPC and subnets solid. No fill, with one exception: public and private subnets are tinted, so the tiers read at a glance (`subnet()`) — the one place this skill follows the older AWS look, which lightly fills its subnets |
-| Availability Zone | Teal dashed box, no group icon, label centred at the top — `az()`. With the zones as columns the labels sit above every tier, where nothing crosses them |
-| Redundancy boxes | Grey dashed box (pattern 6 3), no group icon, label マルチ AZ 冗長化 centred on the top or bottom border, around ONE icon centred on the corridor and crossing both AZ borders — `multi_az()`. It says the icon runs in every zone, and nothing else |
-| Frames | Dashed box in the service's colour, the service's own glyph as line art in the corner, label top-left in dark text; for a real AWS resource that holds SEVERAL different icons and spans the zones (Aurora DB cluster with its writer and reader) — `frame()`. Never around a single icon, which only renames it; the one exception is a group that is a resource of its own (Auto Scaling group), which its `group_*` icon frames even around one instance. An EKS cluster (nodes and Pods) is a frame with the `eks` glyph. The deck's Auto Scaling group is the model; the Aurora frame extends it with the service glyph, as the AWS PDFs do |
+| Availability Zones | No frame: each tier and each icon in it names its zones on the last line of its label (`1a, 1c`), `az=`. The PDFs draw a teal dashed box per zone and repeat the icons in each; this skill does that (`az()`) only when the request asks for it |
+| Frames | Dashed box in the service's colour, the service's own glyph as line art in the corner, label top-left in dark text; for a real AWS resource that holds others — `frame()`: an ECS cluster and the service in it, an EKS cluster, an Aurora DB cluster with its writer and reader, an Auto Scaling group. An EC2 instance that holds tasks or Pods is a solid box with its group icon. The container diagrams AWS publishes nest cluster, service or instance, and task or Pod the same way. Never a frame that only repeats the name of the one icon in it |
 | Stage boxes | Thin dashed grey box, no group icon, label centred at the top — `stage()` |
 | Step badges | Black filled circles with white bold numerals, about three quarters of the icon side, the same size in the diagram and in the panel. The PDFs let them straddle a boundary border; this skill keeps them off border lines, which they would paint over (`reference/layout.md` → "Step badges") |
 | Step panel | Full-height light grey column on the right, 21–27 % of the page width. Black badges, prose, service names in bold, no per-step heading |
@@ -68,13 +67,15 @@ Region              #00A4A6  dashed, pattern 3 1      group_region
 VPC                 #8C4FFF  solid                    group_vpc2
 Public subnet       #7AA116  solid, fill light-dark(#F2F6E8,#2C3A22)   group_security_group / group_subnet
 Private subnet      #00A4A6  solid, fill light-dark(#E6F6F7,#1B3639)   same
-Availability Zone   #00A4A6  dashed, pattern 4 3, no group icon, label centred   az()
+Availability Zone   #00A4A6  dashed, pattern 4 3, no group icon, label centred   az(), only when asked for
 Stage box           #7D8998  dashed, pattern 4 3, label centred                  stage()
-Redundancy box      #7D8998  dashed, pattern 6 3, label centred on a border    multi_az()
+Redundancy box      #7D8998  dashed, pattern 6 3, label centred on a border    multi_az(), only when asked for
 Corporate data center, on-premises   #7D8998 solid   group_corporate_data_center / group_on_premise
 Auto Scaling group  #ED7100  dashed                   group_auto_scaling_group   frame()
 EKS cluster          C.COMPUTE dashed, pattern 3 3, glyph eks as line art   frame()
-ECS cluster (several services)   C.COMPUTE dashed, pattern 3 3, glyph ecs as line art   frame()
+ECS cluster         C.COMPUTE dashed, pattern 3 3, glyph ecs as line art   frame()
+ECS service         C.COMPUTE dashed, pattern 3 3, glyph ecs_service       frame()
+EC2 instance        C.COMPUTE solid                    group_ec2_instance_contents
 Aurora DB cluster   C.DATABASE dashed, pattern 3 3, glyph aurora as line art        frame()
 AWS account         #E7157B  solid                    group_account
 boundary strokeWidth 2.25
@@ -102,7 +103,7 @@ makes a diagram read as official at any pixel size. Builder constants at
 | Element | Official ratio | Builder |
 | --- | ---: | --- |
 | icon side | 1 | `ICON` 48 |
-| icon label, subnet / VPC / AZ labels, panel text, note, footer | 0.32 | `LABEL_FS` 16 |
+| icon label, subnet / VPC / frame labels, panel text, note, footer | 0.32 | `LABEL_FS` 16 |
 | AWS Cloud and Region labels, subtitle | 0.42 | `BIG_LABEL_FS` 20 |
 | title | 0.85 | `TITLE_FS` 40 |
 | step badge diameter; numeral half of it | 0.76 | `BADGE_D` 36, `BADGE_FS` 18 |
@@ -121,7 +122,7 @@ diagram looking official, and `reference/layout.md` assumes these values.
 The icon deck (the PPTx toolkit offered next to the icon package) states the
 rules the PDFs follow:
 
-- Labels take at most two lines, never break inside a word, and keep "AWS" or
+- Labels take at most two lines (here the zones are a third), never break inside a word, and keep "AWS" or
   "Amazon" on the same line as the first word of the service name. Break long
   labels yourself with `<div>` rather than letting draw.io wrap.
 - One step-badge size per diagram; the builder uses `BADGE_D` in the diagram
@@ -184,7 +185,10 @@ colours and typography, and put nothing under the drawing: no footer, and no
 and the page ends 30 px under the lowest box (`reference/layout.md` →
 "Margins"). The AWS Cloud group icon is used in its cloud form for the same
 reason; the logo form (`group_aws_cloud_alt`) is what most official PDFs use.
-`lint.py` reports each of these as W `branding`.
+`lint.py` reports each of these as W `branding`. The user's own copyright line,
+disclaimer or footer is drawn when the request asks for it
+(`d.asked("branding", ..)`); AWS's logo, review line and copyright notice are
+not, because the page would claim to come from AWS.
 
 ## What not to do
 
