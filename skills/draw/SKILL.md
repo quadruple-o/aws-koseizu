@@ -476,7 +476,7 @@ request says nothing else ("The request wins"):
   protects gets an edge to or from that icon (`arrows="none"` for a pure
   association: a WAF on CloudFront). A cache or database put into the
   application tier is there for the application, so the edge from the compute
-  icon (or its service or cluster frame) is part of adding it, in the same edit. Two
+  icon (the ECS SERVICE frame, the EKS cluster frame) is part of adding it, in the same edit. Two
   kinds of icon go without a line, and no other inherits the exception: a NAT
   gateway (the step panel carries the egress story) and a monitoring or audit
   service that everything in the diagram reports to (an audit or security service

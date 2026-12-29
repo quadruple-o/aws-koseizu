@@ -814,7 +814,7 @@ def test_the_cases_want_no_tier_name_on_a_subnet(cid, right, tmp_path):
 
 
 def test_a_deployment_is_no_part_of_one_node_and_a_pod_has_its_deployment(tmp_path):
-    def found(name, box, pods):
+    def found(name, box, pods, also=None):
         d = Diagram(width=1000, height=700)
         d.group("vpc", "VPC", 40, 40, 900, 620, C.VPC, gricon="group_vpc2")
         d.subnet("sn", 80, 100, 820, 520, "app", az="1a, 1c")
@@ -822,6 +822,8 @@ def test_a_deployment_is_no_part_of_one_node_and_a_pod_has_its_deployment(tmp_pa
         d.group("node", "Node", 160, 300, 660, 160, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a, 1c")
         if box:
             d.stage("dep", "Deployment<div><i>api</i></div>", *box)
+        if also:
+            d.stage("other", also, 660, 220, 140, 320)
         for i, x in enumerate(pods):
             d.icon("pod-%d" % i, "container_1", "Pod", x, 340, C.COMPUTE)
         out = tmp_path / (name + ".drawio")
@@ -832,6 +834,7 @@ def test_a_deployment_is_no_part_of_one_node_and_a_pod_has_its_deployment(tmp_pa
     assert not found("no-deployments", None, (526, 700))                 # Pods alone: the request named none
     inside = found("inside", (460, 310, 180, 140), (526,))
     assert len(inside) == 1 and "not part of one node" in inside[0]
+    assert not found("other-kind", over, (526, 700), also="CronJob<div><i>report</i></div>")
     outside = found("outside", over, (526, 700))
     assert len(outside) == 1 and outside[0].startswith("pod-1 ") and "belongs to no Deployment" in outside[0]
 

@@ -843,14 +843,16 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 add("W", "container-levels", "%s (%r) stands on no %s: its box has to lie inside one of the rows, or "
                     "say Fargate" % (x, label_of(x), "EC2 instance" if unit == "ecs_task" else "Node"))
         if gric_of(cells[f]) == "eks":
-            columns = [x for x in held if not gric_of(cells[x]) and WORKLOAD.match(label_of(x))]
+            plain_boxes = [x for x in held if x in groups and not gric_of(cells[x])]
+            columns = [x for x in plain_boxes if WORKLOAD.match(label_of(x))]
             for x in columns:
                 node = next((n for n in nodes if inside(cells[x]["box"], cells[n]["box"])), None)
                 if node:
                     add("W", "container-levels", "%s stands inside the node box %s; a Deployment is not part of one node: "
                         "let its box cross the node box, the Pod where they cross (ContainerGrid)" % (x, node))
             for x in held if columns else ():
-                if glyph_of(cells[x]) == unit and not any(inside(cells[x]["box"], cells[g]["box"]) for g in columns):
+                # a box of any other name will do: a CronJob, a namespace
+                if glyph_of(cells[x]) == unit and not any(inside(cells[x]["box"], cells[g]["box"]) for g in plain_boxes):
                     add("W", "container-levels", "%s (%r) belongs to no Deployment, and the others do: put it in the box "
                         "of its Deployment (ContainerGrid), or give it its own" % (x, label_of(x)))
         names = {gric_of(cells[x]) or glyph_of(cells[x]) for x in held}
@@ -1307,7 +1309,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                     and ({cells[e].get("src"), cells[e].get("tgt")} & (own | boxes_holding))]
         if touching and all({cells[e].get("src"), cells[e].get("tgt")} <= own for e in touching):
             add("W", "store-without-client", "%s: the %d %s icons are wired only to each other; draw the edge "
-                "from what uses them (the application's icon, or its service / cluster frame) - a store that "
+                "from what uses them (the application's icon, the ECS service frame, the EKS cluster frame) - a store that "
                 "nothing reads or writes is not part of the architecture" % (ids[0], len(ids), name))
 
     # ---- regional services reached over VPC endpoints are ONE group with ONE
