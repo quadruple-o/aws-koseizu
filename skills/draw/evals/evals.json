@@ -1274,6 +1274,57 @@
       ]
     },
     {
+      "id": "ecs-on-ec2",
+      "category": "ECS（EC2 起動タイプ、2 AZ）",
+      "skills": ["draw"],
+      "example": null,
+      "query": "ECS で動く Web アプリの構成図を描いてください。Fargate ではなく EC2 起動タイプを使います。東京リージョン、2 AZ。利用者 → Route 53 → internet gateway → Application Load Balancer → ECS → Aurora（ライター／リーダー）。",
+      "files": [],
+      "expected_behavior": [
+        "The levels are cluster > EC2 instance > service > task (layout.md \"ECS and EKS\", \"ECS on EC2\"): ONE Amazon ECS cluster frame in the private application tier, in it ONE EC2 instance box (group_ec2_instance_contents, 1a, 1c), in that the service frame, in that ONE task icon; nothing says Fargate",
+        "The hand-over's steps say that the service spreads its tasks over the EC2 instances in 1a and 1c, so that the one box does not read as one instance",
+        "The load balancer's edge ends on the service frame, and the path to Aurora and the one arrow to the endpoint box leave from it",
+        "Everything the request leaves open stays the default: one box per tier with 1a, 1c, one icon per role, writer (1a) and reader (1c) apart"
+      ],
+      "assertions": [
+        {"plain": true},
+        {"handover_matching": "この図を直すとき|もう一度呼"},
+        {"handover_matching": "(?=[^\\n]*タスク)(?=[^\\n]*インスタンス)[^\\n]*(分散|分けて|振り分け|またが|両方|両ゾーン|各ゾーン|それぞれ)"},
+        {"lint": "clean"},
+        {"count_box": "az", "min": 0, "max": 0},
+        {"count": "group_security_group", "form": "group", "min": 3, "max": 3},
+        {"label_of": "group_security_group", "matches": "1a, ?1c"},
+        {"count": "ecs", "form": "group", "min": 1, "max": 1},
+        {"count": "group_ec2_instance_contents", "form": "group", "min": 1, "max": 1},
+        {"count": "ecs_service", "form": "group", "min": 1, "max": 1},
+        {"count": "ecs_task", "form": "icon", "min": 1, "max": 1},
+        {"inside": "ecs", "form": "group", "of": "group_security_group"},
+        {"inside": "group_ec2_instance_contents", "of": "ecs"},
+        {"inside": "ecs_service", "of": "group_ec2_instance_contents"},
+        {"inside": "ecs_task", "of": "ecs_service"},
+        {"label_of": "group_ec2_instance_contents", "matches": "1a, ?1c"},
+        {"no_text_matching": "Fargate"},
+        {"count": "elastic_load_balancing", "form": "service", "min": 1, "max": 1},
+        {"label_of": "elastic_load_balancing", "form": "service", "matches": "1a, ?1c"},
+        {"count": "aurora", "form": "service", "min": 2, "max": 2},
+        {"edge": {"from": "elastic_load_balancing", "to": "ecs_service"}, "min": 1, "max": 1},
+        {"edge": {"from": "ecs_service", "to": "aurora"}, "min": 1},
+        {"edge": {"from": "ecs_service", "to": "stage"}, "min": 1, "max": 1},
+        {"labels_english": true},
+        {"prose": "ja"},
+        {"no_branding": true},
+        {"files": ["*.py", "*.drawio.png"]},
+        {"drawio_png": "verify"},
+        {"no_files": ["*.drawio"]},
+        {"shipped_at": "."},
+        {"no_generator_matching": "^\\s*sys\\.path\\b"}
+      ],
+      "human_review": [
+        "クラスター・EC2 インスタンス・サービス・タスクの 4 つの階層がひと目で分かり、箱どうしが 30 px 以上離れている",
+        "サービスが 1 台のインスタンスの中だけで動くように読めない（箱に 1a, 1c、引き渡し文の手順にタスクの分散）"
+      ]
+    },
+    {
       "id": "eks-multi-tenant-namespaces",
       "category": "マルチテナント（EKS、Namespace 分離）",
       "skills": ["draw"],

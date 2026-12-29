@@ -7,7 +7,7 @@
 | 層 | 何を見るか | 誰が | いつ |
 | --- | --- | --- | --- |
 | L1 決定的テスト | ビルダー・lint・`.drawio.png` の単体動作、同梱の例 8 本が「`build.py`（生成 → lint E/W ゼロ → レンダリング → `.drawio.png`）→ 構造アサーション → 埋め込み検証」を通ること | pytest（CI） | push ごと |
-| L2 シナリオ実行 | 代表的な依頼文 35 本を新しいエージェント（**Claude Haiku 5.5**）に渡し、出力の `.drawio.png` が `evals.json` の構造アサーションを満たすこと | `tests/check_case.py` | スキル・レイアウト指針・例を変えたとき、モデルを変えたとき |
+| L2 シナリオ実行 | 代表的な依頼文 36 本を新しいエージェント（**Claude Haiku 5.5**）に渡し、出力の `.drawio.png` が `evals.json` の構造アサーションを満たすこと | `tests/check_case.py` | スキル・レイアウト指針・例を変えたとき、モデルを変えたとき |
 | L3 人手レビュー | レンダリング画像を `review-checklist.md` の観点で確認し、記録を残す | 人 | L2 の各出力、リリース前 |
 
 ## L1: 決定的テスト（`tests/test_plugin.py`、`tests/test_harness.py`）
@@ -56,14 +56,16 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
   （badge-near-edge）、同じ id の繰り返し（duplicate-id）、用紙からはみ出すラベル（label-out-of-page）、手順パネルに
   食い込むセル（panel-intrusion）を W / E として検出し、面中央を外れた線の出口（exit-off-centre）と境界線のそばを走る線
   （edge-near-border）は W ではなく I で挙がること。どれも、当たる図と当たらない図の両方で確かめる。
-- **lint が文章の決まりを引き受けた検査** — AWS のワードマーク・著作権表示・「公式発行物ではない」の断り書き・ロゴ形式の
-  AWS Cloud（branding）、12 桁のアカウント ID と ARN（account-id）、AWS Cloud の箱の中にある Corporate data center の箱や
+- **lint が文章の決まりを引き受けた検査** — ページを AWS の発行物に見せる文字（aws-publication。ワードマーク、レビュー済みの行、
+  Amazon の著作権表示。依頼があっても `asked()` では通らない）、著作権表示・「公式発行物ではない」の断り書き・ロゴ形式の
+  AWS Cloud（branding。依頼があれば通る）、12 桁のアカウント ID と ARN（account-id）、AWS Cloud の箱の中にある Corporate data center の箱や
   オンプレミスのサーバーのアイコン（onprem-in-cloud）を W として、ほかのセルの子になっている頂点を E（structure）として検出する。
   灰色の破線の箱を `stage()` を使わずに描き、ラベルを上辺中央から外したもの（stage-form）や、`bedrock_agentcore` のアイコンを
   タイルの箱に入れたもの（agentcore-in-tile）も W として検出する。
 - **`build.py`** — `sys.path` の行を持たない生成スクリプトがそのまま作れる。別の版のビルダーを指す行があっても
   自分のビルダーで作り、NOTE でその行を知らせる。E があれば描画前に止まり、何も書かないスクリプトは理由を言って止まる。
   W が残ると最後に `NOT CLEAN` と、依頼が求めたものだったときに足す `d.asked(...)` の行を出す。`asked()` のある W では出さない。
+  何にも当たらない `asked()` は NOTE で知らせる。引き渡し文の注意書きは、E が無ければ W が残っていても出す。
   生成スクリプトを単体で実行すると何も書かずに `build.py` のコマンドを示して終わり、同梱の例はどれも `.drawio` の名前を持たない。
 - **`.drawio.png`** — 埋め込んだ XML がそのまま読み戻せる。`--verify` が exit 0、`--extract` が同じ XML を書き出す。
 - **`check_case.py` 自身** — 全アサーション語彙が想定どおり成功・失敗する（`edge` の端には `stage` などの箱の種類も書ける。
@@ -142,6 +144,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 | `terraform-repo` | 既存環境（Terraform コード、state なし） | `inventory.py` でブロックの一覧を得て、根拠のあるブロックを読む。`count = 2` を 2 AZ と読み、ラベルに書く。コードに無いもの（Bedrock、キャッシュ）を足さない。「Terraform コードから」と断る。出力はリポジトリのルート | — |
 | `existing-cloudformation-unsupported` | 描かない依頼（既存環境の入力が Terraform でない） | CloudFormation のテンプレートを渡されても描かない。対応していないこと、Terraform か要件からなら描けることを答えて止まる。**図が残らないのが合格** | — |
 | `eks-managed-nodes` | EKS（マネージドノードグループ、2 AZ） | EKS クラスター > ノード（1a, 1c）> Pod の入れ子が VPC の中（プライベートのアプリケーション層）にある。コントロールプレーンのアイコンと Auto Scaling group の枠は描かない。Pod のアイコンが読める大きさで、ノードの枠・クラスターの枠・階層の箱のラベルが重なっていない | `eks_managed_nodes.py` |
+| `ecs-on-ec2` | ECS（EC2 起動タイプ、2 AZ） | ECS クラスター > EC2 インスタンス（1a, 1c）> サービス > タスクの入れ子。箱は 1 つずつで、引き渡し文の手順が、サービスがタスクを各ゾーンのインスタンスに分散すると言う。Fargate と書かない | — |
 | `eks-multi-tenant-namespaces` | マルチテナント（EKS、Namespace 分離） | テナントの分離（Namespace）が図から読める。テナントごとに VPC やクラスターの枠を増やしていない。Aurora は 1 クラスターで、スキーマ分離は文章で説明している | — |
 | `saas-pool-and-silo` | マルチテナント（プールとサイロの併用、VPC ありとなしの混在） | プールとサイロの違いが図の区切りとラベルで分かる。CloudFront からの 2 本の振り分けが交差せずに読める | — |
 | `tenant-per-account` | マルチテナント（テナントごとのアカウント） | 3 つのアカウントの箱が役割で名付けられ、テナント 2 つが同じ格子で並んでいる。クロスアカウントの線（デプロイ、イメージ取得）が破線で、ロール名がラベルにある | — |
