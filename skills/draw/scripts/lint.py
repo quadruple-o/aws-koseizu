@@ -220,12 +220,15 @@ SUPERSEDED = {
 GLOBAL_STENCILS = {"identity_and_access_management", "iam", "iam_role", "role", "iam_permissions",
                    "route_53", "cloudfront", "global_accelerator"}
 # Texts that pass the page off as an AWS publication: never on the page, whoever asks
-# (reference/style.md -> "Branding").
+# (reference/style.md -> "Branding"). The company's name alone is no claim: a trademark line and "not affiliated
+# with .." carry it too. The Japanese wordmark counts as a heading, not inside a sentence (「..に沿った構成」).
 AWS_PUBLICATION = re.compile(r"(?i)AWS\s+Reference\s+Architecture|Reviewed\s+for\s+technical\s+accuracy|"
-                             r"Amazon\s+Web\s+Services,?\s+Inc|(?:©|\(c\)|copyright)[\s\d,.\-–]*(?:by\s+)?(?:Amazon|AWS)\b")
+                             r"^\s*AWS\s*リファレンス[\s・]*アーキテクチャ\s*(?:$|[:：|｜\-–—])|"
+                             r"Amazon\s+Web\s+Services,?\s+Inc\.?\s+or\s+its\s+affiliates\.?\s+All\s+rights|"
+                             r"(?:©|\(c\)|copyright)[\s\d,.\-–]*(?:by\s+)?(?:Amazon|AWS)(?![A-Za-z0-9_])")
 # Copyright lines and disclaimers that only the request puts there. Matched case-insensitively
 # against every cell's text; tests/check_case.py uses both lists.
-BRANDING = ("Reference Architecture", "©", "All rights reserved",
+BRANDING = ("Reference Architecture", "©", "All rights reserved", "Amazon Web Services, Inc",
             "公式発行物", "公式のものではありません",
             "not an official AWS", "not affiliated with")
 ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")

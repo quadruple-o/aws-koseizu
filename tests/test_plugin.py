@@ -1033,9 +1033,20 @@ def test_the_logo_can_be_asked_for_and_the_marks_of_an_aws_publication_cannot(tm
     out = build("own", "© 2026 Example Inc. All rights reserved.")
     assert not _findings(out, "W", "branding") and not _findings(out, "W", "aws-publication")
     assert len(_findings(out, "I", "branding")) >= 2
+    # a disclaimer or a trademark line names the company and says the opposite: the request can have it
+    for i, text in enumerate(["Not an official AWS publication. AWS is a trademark of Amazon Web Services, Inc.",
+                              "「AWS」は Amazon Web Services, Inc. またはその関連会社の商標です。"]):
+        out = build("disclaimer%d" % i, text)
+        assert not _findings(out, "W", "aws-publication") and not _findings(out, "W", "branding"), text
+        assert len(_findings(out, "I", "branding")) >= 2, text
     for i, text in enumerate(["© 2026, Amazon Web Services, Inc. or its affiliates. All rights reserved.",
-                              "AWS Reference Architecture", "Reviewed for technical accuracy December 1, 2026"]):
+                              "Amazon Web Services, Inc. or its affiliates. All rights reserved.",
+                              "© 2026 Amazonの資料", "AWS Reference Architecture", "AWS リファレンスアーキテクチャ",
+                              "AWS リファレンスアーキテクチャ: EC サイト",
+                              "Reviewed for technical accuracy December 1, 2026"]):
         assert _findings(build("aws%d" % i, text), "W", "aws-publication"), text
+    for i, text in enumerate(["AWS リファレンスアーキテクチャに沿った構成", "参考: AWS リファレンスアーキテクチャ"]):
+        assert not _findings(build("sentence%d" % i, text), "W", "aws-publication"), text
 
 
 def test_lint_flags_a_disclaimer_an_account_id_and_an_arn(tmp_path):

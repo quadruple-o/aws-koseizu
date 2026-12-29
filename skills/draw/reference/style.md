@@ -182,7 +182,7 @@ page an AWS publication:
 
 | On the page | Default | When the request asks for it |
 | --- | --- | --- |
-| The "AWS Reference Architecture" wordmark, the "Reviewed for technical accuracy <date>" line, Amazon's copyright notice | left out | **still left out**: the page would claim to be an AWS publication. The hand-over says so. W `aws-publication`, which `d.asked()` does not take |
+| The "AWS Reference Architecture" wordmark (or「AWS リファレンスアーキテクチャ」as a heading), the "Reviewed for technical accuracy <date>" line, Amazon's copyright notice | left out | **still left out**: the page would claim to be an AWS publication. The hand-over says so. W `aws-publication`, which `d.asked()` does not take |
 | The AWS logo form of the AWS Cloud group icon (`group_aws_cloud_alt`, what most official PDFs use) | the cloud form, `group_aws_cloud` | drawn: `d.asked("branding", ..)` |
 | The user's own copyright line, a disclaimer (「AWS の公式発行物ではない」), a footer | left out: the missing branding says it, and the page ends 30 px under the lowest box (`reference/layout.md` → "Margins") | drawn: `d.asked("branding", ..)` when lint reports it |
 
