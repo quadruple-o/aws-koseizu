@@ -100,7 +100,7 @@ and reports, per file:
                          twice (an "Aurora DB cluster" box around one Aurora icon). Drop the frame
   W  lb-outside-subnet   a diagram that draws a public subnet has a load balancer glyph outside
                          every subnet, or an internet-facing one inside a private subnet
-  W  label-crosses-border  a label box crosses a group border line
+  W  label-crosses-border  a label box, or the icon in a box's corner, is crossed by the border line of another box
   W  box-over-border     a frame, a node or a stage box stands mostly inside a subnet, a VPC, a Region, an account or
                          the AWS Cloud and sticks out over its border
   W  arrowhead-off-centre  entry point is not one of the four face centres (review-checklist item 1
@@ -191,7 +191,7 @@ CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 LB_SHAPES = {"elastic_load_balancing", "application_load_balancer", "network_load_balancer",
              "classic_load_balancer", "gateway_load_balancer"}
 INTERNET_FACING = re.compile(r"(?i)インターネット向け|internet[- ]facing")
-from awsdiagram import MULTI_AZ_DASH  # noqa: E402  the redundancy box's dash pattern
+from awsdiagram import GRICON_SIZE, MULTI_AZ_DASH  # noqa: E402  the corner icon; the redundancy box's dash pattern
 
 # The checks that ask for the house STYLE. The request may ask for something else, and then the request wins:
 # the generator declares it (Diagram.asked) and the finding becomes an I. Everything not listed here is a
@@ -1399,6 +1399,14 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                            "builder masks it"))
                 else:
                     add("W", "label-crosses-border", "%s %s crosses the border of %s" % (lb.owner, lb.desc, gid))
+    # A box begins with its corner icon (the padlock of a subnet): the border of another box does not run through it.
+    for g in group_box.values():
+        if gric_of(cells[g.owner]):
+            size = GRICON_SIZE - 4                      # a border that only touches the icon's edge is not over it
+            corner = Box(g.x0 + 4, g.y0 + 4, g.x0 + size, g.y0 + size, g.owner, "corner icon")
+            for gid in sorted({gid for gid, a, b in group_sides if gid != g.owner and seg_hits_box(a, b, corner, margin=0)}):
+                add("W", "label-crosses-border", "the border of %s runs through the corner icon of %s: move that border "
+                    "clear of it" % (gid, g.owner))
 
     # ---- edges vs labels / glyphs / badges / borders
     for eid, poly in routes.items():

@@ -887,6 +887,24 @@ def test_the_build_says_when_a_subnet_gets_the_name_of_its_tier(tmp_path):
     assert not notes("current", ', az="1a, 1c"', asked="")[0]
 
 
+def test_lint_finds_a_border_through_the_icon_in_a_boxs_corner(tmp_path):
+    """Zone frames that start inside the tiers run through every padlock."""
+    def found(name, x, y, h):
+        d = Diagram(width=1100, height=900)
+        d.group("vpc", "VPC", 40, 40, 1000, 800, C.VPC, gricon="group_vpc2")
+        for i, tier in enumerate(("public", "app")):
+            d.subnet(tier, 160, 200 + 300 * i, 780, 260, tier, None if tier == "public" else "Private subnet")
+        d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", x, y, 360, h)
+        d.asked("az-frame", "AZ の枠も描いて")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-crosses-border") if "corner icon" in f[2]]
+    assert not found("recipe", 100, 130, 660)                           # above the tiers and outside them
+    inside = found("inside", 180, 234, 510)
+    assert len(inside) == 2 and "border of az-a runs through the corner icon of public" in "".join(inside)
+    assert not found("touching", 200, 130, 660)                          # along the icon's right edge, not over it
+
+
 def test_the_fixture_of_version_1_builds_with_the_note(tmp_path):
     gen = tmp_path / "orders.py"
     gen.write_text((ROOT / "tests" / "fixtures" / "version-1" / "orders.py").read_text(encoding="utf-8"), encoding="utf-8")

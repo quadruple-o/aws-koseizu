@@ -1004,14 +1004,18 @@ icon and the two have the same glyph.
 
 Edges cross frame borders freely; what they must not cross is a label.
 `lint.py` estimates every label at its real position and reports
-`label-crosses-border` when a border runs through it - but the estimate is
+`label-crosses-border` when a border runs through it or through the icon in a box's
+corner - but the estimate is
 +-10 px, so look at the render.
 
 ## Availability Zone frames, when the request asks for them
 
 Zone frames are not the default ("Subnet tiers"). When the request
 asks for them, or a diagram being revised has them, the zones become columns over
-the tiers. `SP` is the spine; everything else stays where the grid puts it:
+the tiers. The two frames are taller and wider than the tiers: they start 70 px ABOVE
+the first tier, where their labels stand, and 60 px outside the tiers, never in a
+tier - there their borders run through the padlocks. `SP` is the spine; everything
+else stays where the grid puts it:
 
     d.subnet(...)         the tiers first, SP - 390, 780 wide, WITHOUT az=; the private ones with
                           label="Private subnet"
