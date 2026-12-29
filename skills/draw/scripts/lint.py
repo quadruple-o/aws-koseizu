@@ -778,7 +778,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 in_vpc = any(inside(cells[first]["box"], v) for v in vpc_boxes)
                 add("W" if in_vpc else "I", "zone-twins", "%s and %s are the same icon with the same label; the "
                     "same role in several zones is ONE icon that says them (az=\"1a, 1c\"), also when the request puts "
-                    "one in each zone (「各 AZ に」 says where it runs, not how it is drawn); different roles "
+                    "one in each zone (「各 AZ に置く」 says where it runs, 「AZ ごとに描いて」 how it is drawn); different roles "
                     "say the role (writer / reader), and tasks or Pods drawn one by one stand in a row or say a zone "
                     "each (ContainerGrid)" % (first, other))
                 break
@@ -1309,7 +1309,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                     and ({cells[e].get("src"), cells[e].get("tgt")} & (own | boxes_holding))]
         if touching and all({cells[e].get("src"), cells[e].get("tgt")} <= own for e in touching):
             add("W", "store-without-client", "%s: the %d %s icons are wired only to each other; draw the edge "
-                "from what uses them (the application's icon, the ECS service frame, the EKS cluster frame) - a store that "
+                "from what uses them (the application's icon, the ECS service frame, the EKS cluster frame; in detail "
+                "the column, dep-<name> or svc-<name>; in an overview with one xN icon the cluster frame) - a store that "
                 "nothing reads or writes is not part of the architecture" % (ids[0], len(ids), name))
 
     # ---- regional services reached over VPC endpoints are ONE group with ONE

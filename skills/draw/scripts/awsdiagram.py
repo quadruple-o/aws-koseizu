@@ -140,7 +140,8 @@ _SUBNET_TIERS = {
     "data": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
     "private": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
 }
-# In version 1 the default label of these two said the tier, and a picture drawn then keeps it (_labelled()).
+# In version 1 the default label of these two said the tier. A subnet() written the way it was then, without az= and
+# label=, still gets it, so that a revision does not change an older picture; save() says so.
 _TIER_NAMES = {"app": "application", "data": "data"}
 
 
@@ -303,9 +304,7 @@ class Diagram:
         self._geom: dict[str, tuple[int, int, int, int]] = {}
         self._boxes: list[tuple[int, int, int, int]] = []   # every unfilled group() drawn so far
         self._asked: dict[str, str] = {}                    # lint check -> the user's words that cause it
-        self._zone_frames = False                           # az() or multi_az() was called
-        self._zoned_subnets = False                         # a subnet() said its zones
-        self._bare_tiers: dict[str, str] = {}               # subnet without label= and az= -> its tier's old name
+        self._named_tiers: list[str] = []                   # the subnets that got their tier's name (_TIER_NAMES)
         if panel_x is not None:
             self._cell('<mxCell id="panel" value="" style="rounded=0;whiteSpace=wrap;html=1;'
                        'fillColor=%s;strokeColor=none;" vertex="1" parent="1">'
@@ -472,10 +471,10 @@ class Diagram:
         are in the label, so there is no box per zone and no Availability Zone
         frame (reference/layout.md -> "Subnet tiers").
 
-        A diagram of version 1 passes neither `az` nor `label` here. It keeps
-        the labels it had, "Private subnet / application" and "/ data", so a
-        revision does not change them. A new diagram with zone frames passes
-        `label="Private subnet"`.
+        A private tier with neither `az` nor `label` is a call of version 1
+        and gets the label it had then, "Private subnet / application" or
+        "/ data"; the build prints a NOTE. A new diagram without zones in the
+        labels passes `label="Private subnet"`.
 
         `label` replaces the name. The VPC box says its CIDR and the subnets do
         not, unless the request asks for it: then write
@@ -489,9 +488,9 @@ class Diagram:
         except KeyError:
             raise ValueError("subnet %s: tier must be one of %s, not %r"
                              % (cid, ", ".join(_SUBNET_TIERS), tier)) from None
-        self._zoned_subnets = self._zoned_subnets or bool(az)
         if label is None and not az and tier in _TIER_NAMES:
-            self._bare_tiers[cid] = _TIER_NAMES[tier]
+            default += "<div>%s</div>" % _TIER_NAMES[tier]
+            self._named_tiers.append(cid)
         self.group(cid, _zoned(default if label is None else label, az, box=True, names=True), x, y, w, h, stroke,
                    gricon="group_security_group", fill=fill)
 
@@ -505,7 +504,6 @@ class Diagram:
         asked("az-frame", "<the user's words>"). Draw it after the subnets, so
         its dashed border stays whole across the fills. `label_dx` slides the
         label along the border, `label_bottom=True` moves it to the bottom one."""
-        self._zone_frames = True
         va = "bottom" if label_bottom else "top"
         if label_dx >= 0:
             self.group(cid, label, x, y, w, h, C.AZ, dashed=1, dash="4 3", align="center",
@@ -536,7 +534,6 @@ class Diagram:
         for a diagram that already has them; declare it with
         asked("az-frame", "<the user's words>"). `label_bottom=True` moves the
         label to the bottom border, `label_dx` slides it along the border."""
-        self._zone_frames = True
         va = "bottom" if label_bottom else "top"
         if label_dx >= 0:
             self.group(cid, label, x, y, w, h, C.STAGE, dashed=1, dash=MULTI_AZ_DASH,
@@ -834,16 +831,6 @@ class Diagram:
         return [(cid, shape) for cid, shape in self._shapes_used if shape not in names]
 
     # -------------------------------------------------------------------- save
-    def _labelled(self) -> list[str]:
-        """The cells, with the tier names (see _TIER_NAMES) of a picture that has zone frames or says no zones on any
-        subnet. Decided here because the frames and the other subnets come after the call."""
-        cells = list(self._cells)
-        for cid, tier in self._bare_tiers.items() if self._zone_frames or not self._zoned_subnets else ():
-            head = '<mxCell id="%s" value="' % cid
-            cells = [c.replace(head + 'Private subnet"', head + _esc("Private subnet<div>%s</div>" % tier) + '"', 1)
-                     for c in cells]
-        return cells
-
     def to_xml(self) -> str:
         return (
             '<mxfile host="Electron" version="29.6.1"%s>\n'
@@ -856,7 +843,7 @@ class Diagram:
             '        <mxCell id="1" parent="0" />\n'
             % (' asked="%s"' % " ".join(sorted(self._asked)) if self._asked else "",
                self.name, self.width + 60, self.height + 70, self.width, self.height)
-            + "\n".join(self._labelled())
+            + "\n".join(self._cells)
             + "\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>\n"
         )
 
@@ -913,6 +900,11 @@ class Diagram:
             self._fit(out)
         print("wrote %s (%d cells, %d stencil names checked, %d bytes)"
               % (out, len(self._cells), len(self._shapes_used), out.stat().st_size))
+        if self._named_tiers:
+            print(('NOTE: %s: the label says the tier ("application", "data"), as in version 1, because subnet() has '
+                   'neither az= nor label=. NEW diagram: write label="Private subnet" there. REVISION of a diagram '
+                   'that has these names: leave them.' % ", ".join(self._named_tiers))
+                  .encode("ascii", "backslashreplace").decode("ascii"))
         return out
 
 

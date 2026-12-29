@@ -75,9 +75,12 @@ user's own words; the W becomes an I and the build is clean:
     Availability Zone frames  "Availability Zone frames, when the request asks
                               for them"; asked("az-frame", ..)
     one icon per zone         an icon each, its own zone in its label;
-                              asked("zone-twins", ..). Only for words about the
-                              ICONS (「アイコンは AZ ごとに」): 「各 AZ に追加」 and
-                              「AZ ごとに置く」 say where it runs - one icon, (2AZ)
+                              asked("zone-twins", ..). For words about how it is
+                              DRAWN (「NAT gateway を AZ ごとに描いて」, 「2 つ描いて」,
+                              「アイコンは AZ ごとに」). 「各 AZ に追加」 and
+                              「AZ ごとに置く」 say where it runs: one icon, (2AZ)
+    no zones in the labels    no az= anywhere, and the private tiers with
+                              label="Private subnet"; asked("zone-missing", ..)
     nodes, Pods, tasks,       "ECS and EKS in detail": no W, so no asked()
     containers one by one
     ECS or EKS as one icon    service("ecs", ..) in the tier;
@@ -1017,7 +1020,8 @@ the tiers. `SP` is the spine; everything else stays where the grid puts it:
     d.asked("az-frame", "<the user's words>")
 
     TOP, H                the first tier's top and the height of all the tiers
-                          with their gaps. The VPC starts 60 px above the frames
+                          with their gaps. The VPC's border is 60 px above the frames and
+                          60 px left of them: the internet gateway's label needs the room
     on the spine          what spans the zones: the load balancer, its zones on a second line so
                           that they end before the frame: "ALB<div>(2AZ)</div>", without az=
     in each column        SP - 180 and SP + 180: a copy per zone of what stands in

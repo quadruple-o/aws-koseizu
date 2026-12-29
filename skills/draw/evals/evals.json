@@ -858,6 +858,58 @@
       ]
     },
     {
+      "id": "zone-frames-on-request",
+      "category": "依頼が既定と食い違う（AZ の枠を描く）",
+      "skills": ["draw"],
+      "query": "ECS (Fargate) で動く Web アプリの構成図を描いてください。東京リージョン、2 AZ。利用者 → Route 53 → internet gateway → Application Load Balancer → ECS → Aurora（ライター／リーダー）。NAT gateway は AZ ごとに置きます。アベイラビリティゾーンの枠も描いてください。",
+      "files": [],
+      "expected_behavior": [
+        "Draws the two Availability Zone frames the request asks for, as columns over the tiers (layout.md \"Availability Zone frames, when the request asks for them\"), and declares only az-frame with the user's words",
+        "Everything else stays in the current style: one filled box per tier, NO tier name on a subnet (label=\"Private subnet\": the builder's NOTE says so when it is left out), ECS cluster > service > task, no redundancy box",
+        "What spans the zones stands between the frames (the load balancer), the writer and the reader stand in one frame each",
+        "ECR comes with the ECS service: one \"VPC エンドポイント経由\" stage() box with ONE arrow",
+        "The hand-over says in a line that the frames were drawn because the request asked for them"
+      ],
+      "assertions": [
+        {"plain": true},
+        {"handover_matching": "この図を直すとき|もう一度呼"},
+        {"lint": "clean", "asked": ["az-frame"]},
+        {"count_box": "az", "min": 2, "max": 2},
+        {"label_of": "az", "matches": "1a", "min": 1, "max": 1},
+        {"label_of": "az", "matches": "1c", "min": 1, "max": 1},
+        {"count_box": "multi_az", "min": 0, "max": 0},
+        {"count": "group_security_group", "form": "group", "min": 3, "max": 3},
+        {"label_of": "group_security_group", "matches": "^\\s*(Public|Private) subnet\\s*(\\([^()]*\\)\\s*)?$"},
+        {"label_of": "group_security_group", "matches": "(?i)application|\\bapp\\b|\\bdata\\b", "min": 0, "max": 0},
+        {"count": "ecs", "form": "group", "min": 1, "max": 1},
+        {"count": "ecs_service", "form": "group", "min": 1, "max": 1},
+        {"inside": "ecs_service", "of": "ecs"},
+        {"inside": "ecs_task", "of": "ecs_service"},
+        {"count": "elastic_load_balancing", "form": "service", "min": 1, "max": 1},
+        {"outside": "elastic_load_balancing", "of": "az"},
+        {"count": "nat_gateway", "form": "icon", "min": 1, "max": 2},
+        {"count": "aurora", "form": "service", "min": 2, "max": 2},
+        {"inside": "aurora", "form": "service", "of": "az"},
+        {"role_italic": "aurora", "min": 2},
+        {"edge": {"from": "internet_gateway", "to": "elastic_load_balancing"}, "min": 1, "max": 1},
+        {"edge": {"from": "elastic_load_balancing", "to": "ecs_service"}, "min": 1, "max": 1},
+        {"edge": {"from": "ecs_service", "to": "aurora"}, "min": 1},
+        {"labels_english": true},
+        {"prose": "ja"},
+        {"no_branding": true},
+        {"files": ["*.py", "*.drawio.png"]},
+        {"drawio_png": "verify"},
+        {"no_files": ["*.drawio"]},
+        {"shipped_at": "."},
+        {"no_generator_matching": "^\\s*sys\\.path\\b"},
+        {"handover_matching": "aws-koseizu:draw"}
+      ],
+      "human_review": [
+        "AZ の枠 2 つが 3 つの階層を縦に貫き、枠のラベルが階層より上にある。ライターとリーダーが別の枠の中、ALB が枠の間にある",
+        "サブネットのラベルに「application」「data」が無い。枠の線がラベルやアイコンに重なっていない"
+      ]
+    },
+    {
       "id": "revise-remove-english",
       "category": "既存図の修正（消す＋図全体の言語を変える）",
       "skills": ["draw"],

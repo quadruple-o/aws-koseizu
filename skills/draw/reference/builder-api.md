@@ -84,10 +84,11 @@ d.tile(cid, label, x, y, w, h, fill="light-dark(#F0F0F0,#3A3F44)")   # pale fill
 `group()`, `frame()`, `service()` and `icon()` alike: a subnet names them, `Private
 subnet (1a, 1c)`, everything else says how many, `ALB (2AZ)`, and one zone is
 named, `(1a)` or `(1aのみ)` (`reference/layout.md` → "Zone labels"). Pass the names;
-the builder counts and puts the brackets where they belong. A diagram in which no
-`subnet()` has `az=`, or which has zone frames, was drawn by version 1: its private
-tiers keep the names they had, `application` and `data`. `label="Private subnet"`
-leaves them out.
+the builder counts and puts the brackets where they belong. A private
+tier (`app`, `data`) with neither `az=` nor `label=` is a call of version 1 and keeps
+the name it had then, `Private subnet / application` or `/ data`; the build prints a
+`NOTE:`. In a revision of such a diagram that is right. In a new diagram that has no
+zones in its labels, or zone frames, write `label="Private subnet"`.
 
 The standard boundaries, in the form the official deck draws them:
 

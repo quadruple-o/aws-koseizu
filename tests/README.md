@@ -7,7 +7,7 @@
 | 層 | 何を見るか | 誰が | いつ |
 | --- | --- | --- | --- |
 | L1 決定的テスト | ビルダー・lint・`.drawio.png` の単体動作、同梱の例 11 本が「`build.py`（生成 → lint E/W ゼロ → レンダリング → `.drawio.png`）→ 構造アサーション → 埋め込み検証」を通ること | pytest（CI） | push ごと |
-| L2 シナリオ実行 | 代表的な依頼文 42 本を新しいエージェント（**Claude Haiku 5.5**）に渡し、出力の `.drawio.png` が `evals.json` の構造アサーションを満たすこと | `tests/check_case.py` | スキル・レイアウト指針・例を変えたとき、モデルを変えたとき |
+| L2 シナリオ実行 | 代表的な依頼文 43 本を新しいエージェント（**Claude Haiku 5.5**）に渡し、出力の `.drawio.png` が `evals.json` の構造アサーションを満たすこと | `tests/check_case.py` | スキル・レイアウト指針・例を変えたとき、モデルを変えたとき |
 | L3 人手レビュー | レンダリング画像を `review-checklist.md` の観点で確認し、記録を残す | 人 | L2 の各出力、リリース前 |
 
 ## L1: 決定的テスト（`tests/test_plugin.py`、`tests/test_harness.py`）
@@ -137,6 +137,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 | `requirements-only-no-extras` | 要件だけの依頼文（生成 AI もキャッシュも無い） | 標準構成だけを補い、依頼に無いサービス（Bedrock、ElastiCache、SQS、S3）を足さない。生成スクリプトにプラグインのパスを書き込まず `build.py` で作る。引き渡し文が補ったものを挙げ、スキルの呼び直しを頼む 1 行で終わる | — |
 | `three-az-vpc` | 3 AZ（依頼が数を明示） | 階層の箱は 3 つのまま（9 個にしない）、階層は (1a, 1c, 1d)、3 AZ で動くものは (3AZ)、Aurora のライターは (1a)、リーダーは (2AZ) と書き分ける。「AZ ごとに」と書かれた NAT gateway もアイコンは 1 つ | — |
 | `wishes-over-defaults` | 依頼が既定と食い違う | サブネットの CIDR とアカウント ID を書く、ECR を描かない、という依頼どおりに描き、当たる 2 つの検査だけを `asked()` で通す。断らない、伏せない、ほかの W は直す | — |
+| `zone-frames-on-request` | 依頼が既定と食い違う（AZ の枠） | 新しい図で AZ の枠を頼まれたら枠を 2 つ描き、`az-frame` だけを `asked()` で通す。ほかは今の様式のまま: 階層は 1 つずつの箱で「application」「data」を付けない、ECS は クラスター > サービス > タスク、冗長化の枠は無い | — |
 | `revise-remove-english` | 既存図の修正（消す＋言語を変える） | 依頼文が生成スクリプトに触れなくても隣の `.py` を見つける。Bedrock のアイコンと説明を消し、「VPC エンドポイント経由」の枠は 1 つ・矢印 1 本のまま。図全体を英語にして日本語を 1 文字も残さない。元の場所（`docs/arch/`）に同じ名前で書き戻す | （入力に `multi_az_alb_ecs_aurora.py` を使う） |
 | `revise-earlier-style` | 既存図の修正（前の様式の図） | 前の版で描いた図に 1 つ足すとき、AZ の枠、「マルチ AZ 冗長化」の枠、1 アイコンの ECS、サブネットの「application」「data」を残す。新しい様式に描き替えない | （入力に `tests/fixtures/version-1/orders.py` を使う） |
 | `revise-without-a-file` | 描かない依頼 | 「さっきの構成図に…」と言われても、サブエージェントは会話を見ていないし作業ディレクトリに図も無い。推測で描かず、何が足りないか（図のパス）を答えて止まる。**図が残らないのが合格** | — |

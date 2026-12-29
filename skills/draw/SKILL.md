@@ -378,8 +378,10 @@ the right picture:
 
 A build with a W left ends with `NOT CLEAN`: rebuild until that line is gone. If one
 W survives three rebuilds, hand the diagram over all the same and name what is
-left and why. A `NOTE:` line names a line in the generator to delete: a `sys.path`
-line, or a `d.asked(..)` that matches nothing.
+left and why. A `NOTE:` line names a line in the generator to delete (a `sys.path`
+line, a `d.asked(..)` that matches nothing) or private subnets labelled
+"application" and "data": in a new diagram give them `label="Private subnet"`, in a
+revision leave them.
 `--lint-only` skips the render while you are still moving boxes around.
 
 ### 6. Inspect — loop until clean
@@ -476,7 +478,8 @@ request says nothing else ("The request wins"):
   protects gets an edge to or from that icon (`arrows="none"` for a pure
   association: a WAF on CloudFront). A cache or database put into the
   application tier is there for the application, so the edge from the compute
-  icon (the ECS SERVICE frame, the EKS cluster frame) is part of adding it, in the same edit. Two
+  icon (the ECS SERVICE frame, the EKS cluster frame; in the detailed picture the
+  column; in an overview with one ×N icon the cluster frame) is part of adding it, in the same edit. Two
   kinds of icon go without a line, and no other inherits the exception: a NAT
   gateway (the step panel carries the egress story) and a monitoring or audit
   service that everything in the diagram reports to (an audit or security service

@@ -840,8 +840,7 @@ def test_a_deployment_is_no_part_of_one_node_and_a_pod_has_its_deployment(tmp_pa
 
 
 def test_a_picture_of_version_1_keeps_its_tier_names():
-    """Its generator relied on the default label; the picture is recognised by its zone frames, or by subnets of which
-    none says a zone. A picture in the current style never gets the names back."""
+    """A private tier without az= and label= is a call of version 1 and keeps its name, whatever else is in the picture."""
     def labels(frames=False, new=None, **kw):
         d = Diagram(width=1000, height=900)
         for i, tier in enumerate(("public", "app", "data")):
@@ -851,13 +850,48 @@ def test_a_picture_of_version_1_keeps_its_tier_names():
         if frames:
             d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", 140, 40, 250, 700)
         cells = {c.get("id"): c.get("value") for c in ET.fromstring(d.to_xml()).iter("mxCell")}
-        assert d.to_xml() == d.to_xml()
-        return [cells[t] for t in ("public", "app", "data")]
+        return [cells.get(t) for t in ("public", "app", "data", "new")]
     old = ["Public subnet", "Private subnet<div>application</div>", "Private subnet<div>data</div>"]
-    assert labels(frames=True) == labels() == labels(frames=True, new="1a, 1c") == old
-    assert labels(az="1a, 1c") == ["Public subnet (1a, 1c)"] + ["Private subnet (1a, 1c)"] * 2
-    assert labels(frames=True, label="Private subnet")[1:] == ["Private subnet"] * 2
-    assert labels(new="1a, 1c")[1:] == ["Private subnet"] * 2            # a zone on one: the current style, lint names the others
+    assert labels(frames=True) == labels() == old + [None]
+    # a revision that adds a subnet in the current way leaves the old ones alone, with frames and without
+    assert labels(frames=True, new="1a, 1c") == labels(new="1a, 1c") == old + ["Private subnet (1a, 1c)"]
+    assert labels(az="1a, 1c")[:3] == ["Public subnet (1a, 1c)"] + ["Private subnet (1a, 1c)"] * 2
+    assert labels(frames=True, label="Private subnet")[1:3] == ["Private subnet"] * 2
+
+
+def test_the_build_says_when_a_subnet_gets_the_name_of_its_tier(tmp_path):
+    """"application" and "data" are not the current style: a new diagram must not get them unnoticed. The NOTE stands under
+    the lint findings and stops nothing."""
+    def notes(name, args, asked='d.asked("zone-missing", "AZ は書かないで")'):
+        gen = tmp_path / (name + ".py")
+        gen.write_text("from awsdiagram import C, Diagram\n"
+                       "d = Diagram(width=760, height=500)\n"
+                       'd.group("vpc", "VPC", 40, 40, 680, 420, C.VPC, gricon="group_vpc2")\n'
+                       'd.subnet("sn-app", 70, 100, 620, 140, "app"%s)\n'
+                       'd.subnet("sn-data", 70, 280, 620, 140, "data"%s)\n'
+                       'd.service("fn", "lambda", "AWS Lambda", 356, 150, C.COMPUTE)\n'
+                       'd.service("db", "aurora", "Amazon Aurora", 356, 330, C.DATABASE)\n'
+                       'd.edge("e", "fn", "db", (1, 0.5), (1, 0.5), points=[(520, 174), (520, 354)])\n'
+                       '%s\nd.save()\n' % (args, args, asked), encoding="utf-8")
+        r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+        assert r.returncode == 0, r.stdout + r.stderr
+        found = [x for x in r.stdout.splitlines() if x.startswith("NOTE:")]
+        assert not found or r.stdout.index("== lint") < r.stdout.index("NOTE:")
+        return found, r.stdout
+    (note,), out = notes("bare", "")
+    assert note.startswith("NOTE: sn-app, sn-data: ") and 'NEW diagram: write label="Private subnet"' in note
+    assert "REVISION" in note and "leave them" in note
+    # the wish "no zones in the labels", as layout.md says: no name, no NOTE, and the declared check matches
+    found, out = notes("no-zones", ', label="Private subnet"')
+    assert not found and "zone-missing" in out and "  W zone-missing" not in out
+    assert not notes("current", ', az="1a, 1c"', asked="")[0]
+
+
+def test_the_fixture_of_version_1_builds_with_the_note(tmp_path):
+    gen = tmp_path / "orders.py"
+    gen.write_text((ROOT / "tests" / "fixtures" / "version-1" / "orders.py").read_text(encoding="utf-8"), encoding="utf-8")
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0 and len(re.findall(r"^NOTE: .*the label says the tier", r.stdout, re.M)) == 1, r.stdout
 
 
 def test_a_container_grid_one_row_and_the_side_exit():

@@ -101,16 +101,20 @@ finally:
 """
 
 
-def run_generator(generator: Path, drawio: Path) -> None:
+def run_generator(generator: Path, drawio: Path) -> list[str]:
+    """Returns the NOTE lines, for main() to print under the lint findings, where they are read."""
     r = subprocess.run([sys.executable, "-c", _RUN_GENERATOR, str(HERE), str(generator), str(drawio)],
                        capture_output=True, text=True, errors="replace")
-    for stream in (r.stdout, r.stderr):
-        if stream and stream.strip():
-            print(stream.rstrip())
+    lines = (r.stdout or "").splitlines()
+    notes = [x for x in lines if x.startswith("NOTE: ")] if r.returncode == 0 else []
+    for text in ("\n".join(x for x in lines if x not in notes), r.stderr):
+        if text and text.strip():
+            print(text.rstrip())
     if r.returncode != 0:
         raise SystemExit("the generator failed (rc=%d)" % r.returncode)
     if not drawio.exists():
         raise SystemExit("%s ran but wrote no diagram - does it end with d.save()?" % generator.name)
+    return notes
 
 
 def report(drawio: Path) -> tuple[int, list[str]]:
@@ -265,8 +269,10 @@ def main() -> None:
     work = Path(tempfile.mkdtemp(prefix="awsdiagram-build-"))
     try:
         drawio = work / (generator.stem + ".drawio")
-        run_generator(generator, drawio)
+        notes = run_generator(generator, drawio)
         errors, warnings = report(drawio)
+        for line in notes:
+            print(line)
         if errors:
             raise SystemExit("lint reported an E: fix the generator before rendering")
         if ns.lint_only:
