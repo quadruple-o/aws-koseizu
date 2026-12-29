@@ -23,9 +23,9 @@ SKILL.md (.claude/rules/models.md). Passing here is the gate to the human
 review of the renders (tests/README.md, L3), not a replacement for it.
 
 A case that revises an existing diagram names its input in `setup`:
-{"build": {"<example>.py": "<path>.py"}} copies that shipped example to the
-path inside the agent's working directory (the one the request names) and
-builds it there. A diagram the agent leaves exactly as it was given does not
+{"build": {"<example>.py": "<path>.py"}} copies that shipped example ("<directory>/<name>.py":
+a generator under tests/fixtures) to the path inside the agent's working
+directory (the one the request names) and builds it there. A diagram the agent leaves exactly as it was given does not
 count as shipped. A case that draws an existing environment names its input the
 same way: {"copy": {"<path under tests/fixtures>": "<path>"}} copies a state
 file or a directory of Terraform code into the working directory. A case with `"expect": "no_diagram"` passes when the agent

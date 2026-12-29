@@ -75,7 +75,9 @@ user's own words; the W becomes an I and the build is clean:
     Availability Zone frames  "Availability Zone frames, when the request asks
                               for them"; asked("az-frame", ..)
     one icon per zone         an icon each, its own zone in its label;
-                              asked("zone-twins", ..)
+                              asked("zone-twins", ..). Only for words about the
+                              ICONS (「アイコンは AZ ごとに」): 「各 AZ に追加」 and
+                              「AZ ごとに置く」 say where it runs - one icon, (2AZ)
     nodes, Pods, tasks,       "ECS and EKS in detail": no W, so no asked()
     containers one by one
     ECS or EKS as one icon    service("ecs", ..) in the tier;

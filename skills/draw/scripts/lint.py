@@ -777,7 +777,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if other:
                 in_vpc = any(inside(cells[first]["box"], v) for v in vpc_boxes)
                 add("W" if in_vpc else "I", "zone-twins", "%s and %s are the same icon with the same label; the "
-                    "same role in several zones is ONE icon that says them (az=\"1a, 1c\"), different roles "
+                    "same role in several zones is ONE icon that says them (az=\"1a, 1c\"), also when the request puts "
+                    "one in each zone (「各 AZ に」 says where it runs, not how it is drawn); different roles "
                     "say the role (writer / reader), and tasks or Pods drawn one by one stand in a row or say a zone "
                     "each (ContainerGrid)" % (first, other))
                 break
