@@ -171,12 +171,15 @@ grid = ContainerGrid(kind, x, y, label=None)     # "eks" | "ecs"; the cluster fr
 grid.node_group(name="", label=None)             # frame around the rows and columns declared after it
 grid.node(name, az, note=None)                   # one row: a machine (note = instance type)
 grid.zone(az)                                    # one row on Fargate, instead of node()
-grid.column(name, each=1, kind=None, containers=None)   # one column; each = Pods per row, or a list per row
+grid.column(name="", each=1, kind=None, containers=None)   # one column; each = Pods per row, or a list per row
 grid.draw(d)                                     # after the subnet it stands in
 ```
 
 - Declare everything, then read `grid.right` and `grid.bottom` (the cluster frame's
   borders) to size the tier, the page and what stands right of it, then `draw()`.
+- A column without a name, for a service the request does not name, says `Amazon ECS
+  service`. With one column `cx()`, `cy()`, `above()`, `drop(x)` and `below(w=440)` need
+  no name.
 - `grid.cx(name)`, `grid.cy(name)`: the centre of a column, for what lines up with it.
 - Waypoints for `d.edge(points=..)`: `grid.above(*names)` is the x of a load
   balancer over the columns it sends to, `grid.drop(x, name)` leads from there into a
@@ -186,8 +189,8 @@ grid.draw(d)                                     # after the subnet it stands in
   neighbours to another column (`to` = its name) or to a lane (`to` = its x) and down
   to `y`; `grid.side(y)` is the `exit_at` on the cluster frame's right border.
 - Ids: `cluster`; `node-group` or `node-group-<name>`; `node-1`, `node-2` ... in the
-  order declared; `dep-<name>` (EKS) or `svc-<name>` (ECS). Edges attach to the
-  columns, pulls and logs to `cluster`.
+  order declared; `dep-<name>` (EKS) or `svc-<name>` (ECS), without a name `dep`
+  or `svc`. Edges attach to the columns, pulls and logs to `cluster`.
 - More than 3 in one row become one icon with ×N.
 
 ## Edges

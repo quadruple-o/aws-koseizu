@@ -1290,7 +1290,7 @@
       "files": [],
       "expected_behavior": [
         "The simple picture, one icon per role, with the service CROSSING the instance box (layout.md \"ECS and EKS\", ECS on EC2): ONE Amazon ECS cluster frame in the private application tier, in it ONE EC2 instance box labelled (2AZ) and ONE service frame that crosses it, the ONE task icon where they cross; drawn with ContainerGrid; nothing says Fargate",
-        "Invents no numbers: no instance type, no task count, no second instance",
+        "Invents no numbers and no names: no instance type, no task count, no second instance; the service frame says Amazon ECS service, as on Fargate, because the request names no service",
         "The load balancer's edge ends on the service frame, and the path to Aurora and the one arrow to the endpoint box leave from it",
         "Everything the request leaves open stays the default: one box per tier with (1a, 1c), one icon per role, writer (1a) and reader (1c) apart"
       ],
@@ -1311,6 +1311,7 @@
         {"inside": "ecs_service", "of": "ecs"},
         {"inside": "ecs_task", "of": "group_ec2_instance_contents"},
         {"crosses": "ecs_service", "of": "group_ec2_instance_contents", "min": 1},
+        {"label_of": "ecs_service", "form": "group", "matches": "^\\s*Amazon ECS\\s*service\\s*$"},
         {"label_of": "group_ec2_instance_contents", "matches": "\\(2AZ\\)"},
         {"no_text_matching": "Fargate"},
         {"count": "elastic_load_balancing", "form": "service", "min": 1, "max": 1},
@@ -1332,7 +1333,7 @@
       ],
       "human_review": [
         "サービスの破線の枠が EC2 インスタンスの箱を上下に突き抜けて交差し、交差したところにタスクがある。サービスがインスタンスの中に収まって見えない",
-        "EC2 インスタンスの箱が 1 つで (2AZ) と書いてあり、クラスター・インスタンス・サービスのラベルが重なっていない。依頼に無いインスタンスタイプやタスク数が書かれていない"
+        "EC2 インスタンスの箱が 1 つで (2AZ) と書いてあり、クラスター・インスタンス・サービスのラベルが重なっていない。依頼に無いインスタンスタイプ、タスク数、サービスの名前が書かれていない"
       ]
     },
     {

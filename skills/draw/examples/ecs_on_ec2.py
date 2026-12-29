@@ -10,8 +10,9 @@ grid at the top (reference/layout.md -> "ECS and EKS in detail").
     above and below it, and the task stands where they cross.
   * `ContainerGrid` places those boxes and the page is sized from the grid ("the
     sums"): change what is declared, not a coordinate.
-  * One box for the instances of both zones, `EC2 instance (2AZ)`. No instance type
-    and no task count: the request gives none.
+  * One box for the instances of both zones, `EC2 instance (2AZ)`. No instance type,
+    no task count and no name for the service: the request gives none. With a name it
+    is `grid.column("orders")`, and the edges are on "svc-orders" instead of "svc".
   * As on Fargate, every edge is on the service frame: the load balancer, the drop to
     the database that forks above the writer and the reader, the one arrow to the
     endpoint box.
@@ -36,12 +37,12 @@ from awsdiagram import C, ContainerGrid, Diagram  # noqa: E402
 # ------------------------------------------------------ what the request gives
 grid = ContainerGrid("ecs", 540, 630)       # the cluster frame's top-left corner
 grid.node("EC2 instance", "1a, 1c")         # one box for the instances of both zones
-grid.column("web")                          # the service; its frame is "svc-web"
+grid.column()                               # the service; without a name its frame is "svc"
 ZONES = "1a, 1c"
 
 # -------------------------------------------------------------------- the sums
-ALB_X = grid.above("web")                   # the load balancer's centre: over the service
-DB_X = grid.below("web", 440)               # the DB cluster frame, 440 wide: under the service
+ALB_X = grid.above()                        # the load balancer's centre: over the service
+DB_X = grid.below(w=440)                    # the DB cluster frame, 440 wide: under the service
 X_ROW = 500
 # The tiers end 40 px past the cluster, or further out where ALB and NAT gateway or the database need it.
 W_ROW = max(grid.right + 40, ALB_X + 290, DB_X + 220 + 30) - X_ROW
@@ -82,7 +83,7 @@ d.service("ic-db-w", "aurora", "Amazon Aurora<div><i>ライター</i></div>", DB
 d.service("ic-db-r", "aurora", "Amazon Aurora<div><i>リーダー</i></div>", DB_X + 96, Y_DB + 140, C.DATABASE, az="1c")
 
 # The endpoint box is centred on the service, so that its one arrow is a straight line.
-Y_SVC = grid.cy("web")
+Y_SVC = grid.cy()
 d.stage("grp-vpce", "VPC エンドポイント経由", BX, Y_SVC - 106, 240, 212)
 d.service("ic-ecr", "ecr", "Amazon ECR<div><i>コンテナイメージ</i></div>", BX + 96, Y_SVC - 26, C.COMPUTE)
 
@@ -90,14 +91,14 @@ d.service("ic-ecr", "ecr", "Amazon ECR<div><i>コンテナイメージ</i></div>
 d.edge("e1", "ic-users", "ic-r53", (1, 0.5), (0, 0.5))
 d.edge("e2", "ic-r53", "ic-igw", (1, 0.5), (0, 0.5))
 d.edge("e3", "ic-igw", "ic-alb", (1, 0.5), (0, 0.5))
-d.edge("e4", "ic-alb", "svc-web", (0.5, 1), (0.5, 0), points=grid.drop(ALB_X, "web"))
+d.edge("e4", "ic-alb", "svc", (0.5, 1), (0.5, 0), points=grid.drop(ALB_X))
 # One drop from the service that forks 30 px above the two instances.
 Y_FORK = Y_DB + 110
 for cid, icon, x in (("e5", "ic-db-w", DB_X - 120), ("e6", "ic-db-r", DB_X + 120)):
-    d.edge(cid, "svc-web", icon, (0.5, 1), (0.5, 0), points=[(DB_X, Y_FORK), (x, Y_FORK)])
+    d.edge(cid, "svc", icon, (0.5, 1), (0.5, 0), points=[(DB_X, Y_FORK), (x, Y_FORK)])
 d.edge("e7", "ic-db-w", "ic-db-r", (1, 0.5), (0, 0.5), dashed=1, label="レプリケーション", label_dy=-14)
 # Dashed, because only the image pull goes there.
-d.edge("e8", "svc-web", "grp-vpce", (1, 0.5), (0, 0.5), dashed=1)
+d.edge("e8", "svc", "grp-vpce", (1, 0.5), (0, 0.5), dashed=1)
 
 # -------------------------------------------------------------------- badges
 d.badge_near("b1", "1", "ic-r53", "nw")

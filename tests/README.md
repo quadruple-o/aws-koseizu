@@ -144,7 +144,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 | `terraform-repo` | 既存環境（Terraform コード、state なし） | `inventory.py` でブロックの一覧を得て、根拠のあるブロックを読む。`count = 2` を 2 AZ と読み、ラベルに書く。コードに無いもの（Bedrock、キャッシュ）を足さない。「Terraform コードから」と断る。出力はリポジトリのルート | — |
 | `existing-cloudformation-unsupported` | 描かない依頼（既存環境の入力が Terraform でない） | CloudFormation のテンプレートを渡されても描かない。対応していないこと、Terraform か要件からなら描けることを答えて止まる。**図が残らないのが合格** | — |
 | `eks-managed-nodes` | EKS（マネージドノードグループ、2 AZ） | EKS クラスター > ノード (2AZ) > Pod の入れ子が VPC の中（プライベートのアプリケーション層）にある。コントロールプレーンのアイコンと Auto Scaling group の枠は描かない。Pod のアイコンが読める大きさで、ノードの枠・クラスターの枠・階層の箱のラベルが重なっていない | `eks_managed_nodes.py` |
-| `ecs-on-ec2` | ECS（EC2 起動タイプ、2 AZ） | 数も名前も無い依頼なので 1 役割 1 アイコンの図。`EC2 instance (2AZ)` の箱 1 つを ECS サービスの枠が突き抜けて交差し、交差したところにタスクがある。インスタンスタイプやタスク数を作らない。Fargate と書かない | `ecs_on_ec2.py` |
+| `ecs-on-ec2` | ECS（EC2 起動タイプ、2 AZ） | 数も名前も無い依頼なので 1 役割 1 アイコンの図。`EC2 instance (2AZ)` の箱 1 つを ECS サービスの枠が突き抜けて交差し、交差したところにタスクがある。インスタンスタイプ、タスク数、サービスの名前を作らない。Fargate と書かない | `ecs_on_ec2.py` |
 | `eks-nodes-and-pods` | EKS の詳しい図 | ノード 2 台が実線の行、Deployment 3 つが破線の列で、Pod は交わるところに 1 つずつ。合計の Pod 数を行に割り振る。線は Deployment に付く。インスタンスタイプは依頼にあるものだけ | `eks_nodes_and_pods.py` |
 | `ecs-fargate-services` | ECS の詳しい図（Fargate） | ノードの無い形。サービス 3 つが閉じた箱で並び、タスクがそれぞれ (1a) か (1c) を名乗る。コンテナの箱は、依頼がコンテナを挙げたサービスだけ。ロードバランサー 1 つから 2 つのサービスへ | `ecs_fargate_services.py` |
 | `eks-two-node-groups` | EKS の詳しい図（ノードグループ 2 つ） | 2 つのノードグループが 1 つのクラスターの中に並び、同じ AZ の行の高さがそろう。1 行に 5 つの Pod は 1 つのアイコンに ×5。横に長い図の扱い | — |

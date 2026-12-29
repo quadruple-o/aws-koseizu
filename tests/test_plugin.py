@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -676,6 +677,31 @@ def test_lint_wants_the_service_as_the_column_and_the_instance_as_the_row(tmp_pa
     for name, svc in (("band", (300, 330, 400, 90)), ("half-way", (460, 220, 180, 160))):
         wrong = found(name, svc, (400, 300, 200, 220) if name == "band" else (160, 300, 660, 120), (476, 332))
         assert any("cross the wrong way" in w and "ecs_on_ec2.py" in w for w in wrong), (name, wrong)
+
+
+def test_a_column_without_a_name_says_only_what_it_is(tmp_path):
+    """The request names no service: nothing invents one, and nothing in the generator has to."""
+    def grid(kind, *names):
+        g = ContainerGrid(kind, 540, 630)
+        g.node("EC2 instance", "1a, 1c")
+        for n in names:
+            g.column(n) if n else g.column()
+        return g
+    for kind, cid, label in (("ecs", "svc", "Amazon ECS<div>service</div>"), ("eks", "dep", "Deployment")):
+        d = Diagram(width=1500, height=1100)
+        g = grid(kind, "")
+        g.draw(d)
+        cells = {c.get("id"): c for c in ET.fromstring(d.to_xml()).iter("mxCell")}
+        assert cells[cid].get("value") == label
+        assert not any(i and (i.endswith("-") or "--" in i) for i in cells)
+        x = g.above()
+        assert g.drop(x) == ([] if x == g.cx() else [(x, 600), (g.cx(), 600)]) and g.below() == g.below("", 440)
+    named = grid("ecs", "orders")
+    assert named.cx() == named.cx("orders") and named.cy() == named.cy("orders")     # the only column needs no name
+    with pytest.raises(KeyError):
+        grid("ecs", "web", "api").cx()
+    with pytest.raises(ValueError, match="without a name"):
+        grid("ecs", "", "")
 
 
 def test_a_container_grid_refuses_what_it_cannot_draw():

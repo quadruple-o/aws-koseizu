@@ -914,7 +914,7 @@ class ContainerGrid:
     `right`, `bottom`, cx() and the rest: they come from what is declared.
 
     Ids for the edges: "cluster", "node-group" (a named one "node-group-<name>"), "node-1", "node-2", ..., and the
-    columns "dep-<name>" (EKS) or "svc-<name>" (ECS). reference/layout.md -> "ECS and EKS in detail"."""
+    columns "dep-<name>" (EKS) or "svc-<name>" (ECS), "dep" or "svc" for one without a name. reference/layout.md -> "ECS and EKS in detail"."""
 
     PITCH = 100         # two Pods or tasks side by side
     COL_GAP = 60        # between two columns: room for the arrow from one to the next
@@ -960,13 +960,17 @@ class ContainerGrid:
         """One row on Fargate: the tasks (Pods) that run in the zone `az`, each labelled with it."""
         self._row("zone", {"name": "", "az": az, "note": None})
 
-    def column(self, name, each=1, kind=None, containers=None):
-        """One column: a Deployment (EKS) or a service (ECS).
+    def column(self, name="", each=1, kind=None, containers=None):
+        """One column: a Deployment (EKS) or a service (ECS). Leave the name out when the request gives none: the
+        box says "Amazon ECS service", and cx(), above(), below() and the rest need no name either.
 
         `each` is the number of Pods or tasks in every row, or a list with one number per row; 0 leaves a crossing
         empty. `kind` is the word over the name, "Deployment" or "ECS service" unless given ("StatefulSet",
         "DaemonSet"). `containers=["app", "log router"]` draws each Pod or task as a box with its containers in
         it, for a request that asks for them."""
+        name = name or ""
+        if not name and any(not c["name"] for g in self._groups for c in g["cols"]):
+            raise ValueError("two columns without a name cannot be told apart: name them, or draw them as one")
         self._group()["cols"].append({"name": name, "each": each, "containers": list(containers or []), "kind":
                                       kind or ("Deployment" if self.kind == "eks" else "ECS service")})
 
@@ -974,6 +978,11 @@ class ContainerGrid:
     @staticmethod
     def _text_w(*lines) -> int:
         return int(max(sum(CJK_EM if _CJK.match(ch) else LATIN_EM for ch in line) * LABEL_FS for line in lines)) + 1
+
+    def _column_label(self, col) -> str:
+        if col["name"]:
+            return "%s<div><i>%s</i></div>" % (col["kind"], col["name"])
+        return "Amazon ECS<div>service</div>" if col["kind"] == "ECS service" else col["kind"]
 
     def _counts(self, group, col) -> list[int]:
         n = len(group["rows"])
@@ -1030,7 +1039,7 @@ class ContainerGrid:
                 counts = self._counts(g, c)
                 shown = [n if n <= self.MAX_ICONS else 1 for n in counts]
                 k = max(shown + [1])
-                name_w = self._text_w(c["kind"], c["name"])
+                name_w = self._text_w(*[t for t in _TAG.split(self._column_label(c)) if t.strip()])
                 w = name_w + (40 if self.kind == "eks" else GRICON_SIZE + 12 + 20)
                 pitch = box_w = 0
                 if c["containers"]:
@@ -1054,10 +1063,11 @@ class ContainerGrid:
         return plan
 
     def _column(self, name) -> tuple[dict, dict]:
-        for g in self._plan()["groups"]:
-            for c in g["cols"]:
-                if c["col"]["name"] == name:
-                    return g, c
+        """The column with this name. Without a name: the only one there is."""
+        every = [(g, c) for g in self._plan()["groups"] for c in g["cols"]]
+        for g, c in every:
+            if c["col"]["name"] == name or (not name and len(every) == 1):
+                return g, c
         raise KeyError("no column %r; there is %s" % (name, ", ".join(
             repr(c["name"]) for g in self._groups for c in g["cols"])))
 
@@ -1071,12 +1081,12 @@ class ContainerGrid:
         """The cluster frame's bottom border. The tier ends 30 px under it."""
         return self._plan()["bottom"]
 
-    def cx(self, name) -> int:
+    def cx(self, name="") -> int:
         """The centre x of a column: where its edges enter and leave at the top and the bottom."""
         _, c = self._column(name)
         return c["x"] + c["w"] // 2
 
-    def cy(self, name) -> int:
+    def cy(self, name="") -> int:
         """The centre y of a column: where its edges enter and leave on the left and the right."""
         g, _ = self._column(name)
         top = self._plan()["top"]
@@ -1086,18 +1096,18 @@ class ContainerGrid:
     def above(self, *names) -> int:
         """The x for a load balancer over the columns it sends to: over the one, or between the first and the last,
         and always clear of the cluster frame's label, which its line has to pass."""
-        xs = [self.cx(n) for n in names]
+        xs = [self.cx(n) for n in names or ("",)]
         label = [t for t in _TAG.split(self._cluster_label()) if t.strip()]
         return max((min(xs) + max(xs)) // 2, self.x + GRICON_SIZE + 12 + self._text_w(*label) + 20)
 
-    def drop(self, x, name) -> list:
+    def drop(self, x, name="") -> list:
         """Waypoints from the bottom face of an icon at centre `x` above the cluster into the top of a column."""
         cx = self.cx(name)
         lane = self.y - 30 if self._rows_are == "node" else self.y + 55
         return [] if abs(cx - x) < 1 else [(x, lane), (cx, lane)]
 
-    def below(self, name, w) -> int:
-        """The centre x for something `w` wide in the tier under the cluster, a DB cluster frame: under the column
+    def below(self, name="", w=440) -> int:
+        """The centre x for something `w` wide in the tier under the cluster, a DB cluster frame (440): under the column
         that uses it, but never past the tier's left border (it starts 40 px left of the cluster). On the right the
         tier has to reach it: `max(grid.right + 40, DB_X + w // 2 + 30)`."""
         return max(self.cx(name), self.x - 40 + 30 + w // 2)
@@ -1154,12 +1164,13 @@ class ContainerGrid:
                             y, g["row_w"], plan["row_h"], C.COMPUTE, gricon="group_ec2_instance_contents", az=r["az"])
             for c in g["cols"]:
                 col = c["col"]
-                label = "%s<div><i>%s</i></div>" % (col["kind"], col["name"]) if col["name"] else col["kind"]
+                label = self._column_label(col)
                 box = (c["x"], plan["top"], c["w"], g["bottom"] - plan["top"])
                 if self.kind == "eks":
-                    d.stage(self._name_id("dep-", col["name"]), label, *box)
+                    d.stage(self._name_id("dep-", col["name"]) if col["name"] else "dep", label, *box)
                 else:
-                    d.frame(self._name_id("svc-", col["name"]), label, *box, C.COMPUTE, gricon="ecs_service")
+                    d.frame(self._name_id("svc-", col["name"]) if col["name"] else "svc", label, *box, C.COMPUTE,
+                            gricon="ecs_service")
                 cx = c["x"] + c["w"] // 2
                 for i, (r, y, count, shown) in enumerate(zip(g["group"]["rows"], g["ys"], c["counts"], c["shown"]), 1):
                     text = self._unit(count, r["az"])

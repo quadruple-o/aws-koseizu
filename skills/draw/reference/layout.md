@@ -308,7 +308,11 @@ zones, and one column, the service. Do not place them by hand.
 
     grid = ContainerGrid("ecs", 540, 630)
     grid.node("EC2 instance", "1a, 1c")         # one box for all: EC2 instance (2AZ)
-    grid.column("web")                          # the service, "svc-web" for the edges; no each=, one task icon
+    grid.column()                               # the service, "svc" for the edges; no each=, one task icon
+
+The box says `Amazon ECS service`, as on Fargate. Only a service the request names
+gets its name: `grid.column("orders")`, "svc-orders" for the edges. "Web アプリ" says
+what the system is, it is not the name of a service.
 
 - EKS on Fargate has no node: the Pod stands in the cluster frame with
   `Pod<div><i>AWS Fargate</i></div>` and its own `az=`.
@@ -381,7 +385,7 @@ How to turn the request into declarations:
     StatefulSet, DaemonSet           grid.column("agent", 1, kind="DaemonSet")
 
 **Write only what the request gives.** No instance type, no replica count, no
-container and no node group that nobody mentioned: leave the argument out.
+container, no node group and no name that nobody mentioned: leave the argument out.
 
 Order the columns by the calls: the one behind the load balancer first, the one that
 talks to the queue or the endpoint box last. Then most calls go to the neighbour.

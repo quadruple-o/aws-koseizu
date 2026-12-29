@@ -218,7 +218,7 @@ detail"; these are the glyphs:
 | --- | --- | --- |
 | ECS cluster | `frame(.., C.COMPUTE, gricon="ecs")` | `Amazon ECS<div>cluster</div>` |
 | EC2 instance (EC2 launch type) | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents", az=..)` | `EC2 instance` |
-| ECS service | `frame(.., C.COMPUTE, gricon="ecs_service")` | `Amazon ECS<div>service</div>`; one of several `ECS service<div><i>web</i></div>` |
+| ECS service | `frame(.., C.COMPUTE, gricon="ecs_service")` | `Amazon ECS<div>service</div>`; one the request names `ECS service<div><i>web</i></div>` |
 | Deployment, one of several | `stage(..)` — no official icon | `Deployment<div><i>api</i></div>` |
 | A task with its containers | `frame(.., C.COMPUTE, gricon="ecs_task")` around `icon("container_1")` | `Task`; `app`, `log router` |
 | ECS task | `icon("ecs_task")` | `Task<div><i>AWS Fargate</i></div>`, or the application's name in italics |
