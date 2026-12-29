@@ -632,6 +632,34 @@ def test_a_container_grid_one_row_and_the_side_exit():
     assert g.side(0)[1] > 0
 
 
+def test_a_container_grid_places_the_database_inside_the_tier():
+    """A DB cluster frame under the first or the last column would stick out of the tier; below() and down() say where
+    it stands and how the arrow gets there."""
+    g = _fargate_grid()
+    left = g.x - 40                                                   # the tier's left border
+    assert g.below("api", 440) == g.cx("api") and g.down("api", g.cx("api"), 900) == []
+    x = g.below("web", 700)
+    assert x == left + 30 + 350 > g.cx("web")
+    assert g.down("web", x, 900) == [(g.cx("web"), 900), (x, 900)]
+
+
+def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
+    def found(name, x, w=440, gricon="aurora"):
+        d = Diagram(width=1200, height=560)
+        d.group("vpc", "VPC", 40, 40, 1120, 480, C.VPC, gricon="group_vpc2")
+        d.subnet("sn-a", 100, 120, 480, 340, "data", az="1a")
+        d.subnet("sn-c", 620, 120, 480, 340, "data", az="1c")
+        d.frame("db-cluster", "Aurora DB cluster", x, 200, w, 225, C.DATABASE, gricon=gricon)
+        d.service("db", "aurora", "Amazon Aurora", x + w // 2 - 24, 280, C.DATABASE, az="1a")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "box-over-border")]
+    assert not found("inside", 120)
+    over = found("over", 146)                                           # 6 px past the right border
+    assert len(over) == 1 and "db-cluster sticks out 6 px over the border of sn-a" in over[0]
+    assert not found("spans-both", 130, w=940)                          # a frame over one subnet per zone, as asked
+
+
 def test_a_container_grid_refuses_what_it_cannot_draw():
     with pytest.raises(ValueError, match="zone.. instead of node"):
         ContainerGrid("fargate", 0, 0)

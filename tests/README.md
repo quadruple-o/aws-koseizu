@@ -29,7 +29,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 - **lint の幾何チェック** — 重なったアイコン（overlap）、ページ外（out-of-page）、ラベルを横切る線（edge-crosses-label）、
   面の中心を外れた矢印（arrowhead-off-centre）、ラベルのある面を通る線（edge-through-label-face）、
   境界をまたぐラベル（label-crosses-border）、文字あふれ（text-overflow）、ラベルに接するバッジ（badge-near-label）、
-  図の外の空白（page-margin）と中身より大きい箱（loose-box）、無関係な 2 本が同じ線に重なる（edge-overlap）、
+  図の外の空白（page-margin）、中身より大きい箱（loose-box）、階層や VPC からはみ出した箱（box-over-border）、無関係な 2 本が同じ線に重なる（edge-overlap）、
   近すぎる並走（edge-parallel-close、8 px 未満は W、20 px 未満の長い並走は I）をわざと作って検出されることを確認する。
   始点か終点が同じ 2 本（バスの幹、ファンイン）は edge-overlap にしない。
   幅をそろえた階層の箱の横の余白は対象外であること、同じ点から出る 2 本の線と、VPC の外の同じアイコン 2 つは

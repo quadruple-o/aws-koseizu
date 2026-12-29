@@ -48,8 +48,10 @@ ZONES = "1a, 1c"
 
 # -------------------------------------------------------------------- the sums
 ALB_X = grid.above("frontend")              # the load balancer's centre: over the column it sends to
+DB_X = grid.below("api", 440)               # the DB cluster frame, 440 wide: under the column that uses it most
 X_ROW = 500
-W_ROW = max(grid.right + 40, ALB_X + 290) - X_ROW       # the tiers: the cluster + 40, or ALB and NAT gateway
+# The tiers end 40 px past the cluster, or further out where ALB and NAT gateway or the database need it.
+W_ROW = max(grid.right + 40, ALB_X + 290, DB_X + 220 + 30) - X_ROW
 Y_DB = grid.bottom + 30 + 40                # the data tier's top; the application tier ends 40 px above it
 VPC_R, VPC_B = X_ROW + W_ROW + 30, Y_DB + 315 + 30
 BX = VPC_R + 60                             # the endpoint box, 240 wide
@@ -74,8 +76,6 @@ d.subnet("sn-db", X_ROW, Y_DB, W_ROW, 315, "data", az=ZONES)
 
 grid.draw(d)                                # cluster, node group, nodes, Deployments, Pods
 
-# The database under the column that uses it most.
-DB_X = grid.cx("api")
 d.frame("db-cluster", "Aurora DB cluster", DB_X - 220, Y_DB + 60, 440, 225, C.DATABASE, gricon="aurora")
 
 # --------------------------------------------------------------------- icons
@@ -101,9 +101,8 @@ d.edge("e3", "ic-igw", "ic-alb", (1, 0.5), (0, 0.5))
 d.edge("e4", "ic-alb", "dep-frontend", (0.5, 1), (0.5, 0), points=grid.drop(ALB_X, "frontend"))
 d.edge("e5", "dep-frontend", "dep-api", (1, 0.5), (0, 0.5))
 # Both columns that use the database: down to its frame, joined 30 px above it.
-d.edge("e6", "dep-api", "db-cluster", (0.5, 1), (0.5, 0))
-d.edge("e7", "dep-worker", "db-cluster", (0.5, 1), (0.5, 0),
-       points=[(grid.cx("worker"), Y_DB + 30), (DB_X, Y_DB + 30)])
+for cid, name in (("e6", "api"), ("e7", "worker")):
+    d.edge(cid, "dep-" + name, "db-cluster", (0.5, 1), (0.5, 0), points=grid.down(name, DB_X, Y_DB + 30))
 d.edge("e8", "ic-db-w", "ic-db-r", (1, 0.5), (0, 0.5), dashed=1, label="レプリケーション", label_dy=-14)
 # api skips a column: over the top and down the lane left of the endpoint box, into the worker's line.
 d.edge("e9", "dep-api", "ic-sqs", (0.5, 0), (0, 0.5), points=grid.over("api", BX - 30, Y_Q))

@@ -1096,6 +1096,18 @@ class ContainerGrid:
         lane = self.y - 30 if self._rows_are == "node" else self.y + 55
         return [] if abs(cx - x) < 1 else [(x, lane), (cx, lane)]
 
+    def below(self, name, w) -> int:
+        """The centre x for something `w` wide in the tier under the cluster, a DB cluster frame: under the column
+        that uses it, but never past the tier's left border (it starts 40 px left of the cluster). On the right the
+        tier has to reach it: `max(grid.right + 40, DB_X + w // 2 + 30)`."""
+        return max(self.cx(name), self.x - 40 + 30 + w // 2)
+
+    def down(self, name, x, y) -> list:
+        """Waypoints from the bottom of a column to something under the cluster with its centre at `x`: down to the
+        height `y`, 30 px above it, and across. [] when the column stands right over it."""
+        cx = self.cx(name)
+        return [] if abs(cx - x) < 1 else [(cx, y), (x, y)]
+
     def over(self, name, to, y=None, leave=0.5) -> list:
         """Waypoints from the top of a column over its neighbours: to the top of another column (`to` is its name),
         or to the lane x=`to` right of the cluster and down it to `y`. The edge leaves at `(leave, 0)`; take 0.85

@@ -97,6 +97,8 @@ and reports, per file:
   W  lb-outside-subnet   a diagram that draws a public subnet has a load balancer glyph outside
                          every subnet, or an internet-facing one inside a private subnet
   W  label-crosses-border  a label box crosses a group border line
+  W  box-over-border     a frame, a node or a stage box stands mostly inside a subnet, a VPC, a Region, an account or
+                         the AWS Cloud and sticks out over its border
   W  arrowhead-off-centre  entry point is not one of the four face centres (review-checklist item 1
                          is 必須: every arrowhead lands on a face centre; only TAILS may fan out)
   I  exit-off-centre     exit point is not a face centre (allowed by layout.md, listed for review)
@@ -621,6 +623,23 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     frames = [cid for cid in groups
               if (cells[cid]["style"].get("dashed") == "1" and gric_of(cells[cid])
                   and gric_of(cells[cid]) not in BOUNDARY_GRICONS) or is_multi_az(cells[cid])]
+
+    # A box that belongs in a boundary and sticks out of it. A box with less than half of itself in any one
+    # boundary spans several of them on purpose (a cluster over one subnet per zone).
+    for cid in groups:
+        c = cells[cid]
+        if cid in az_ids or is_multi_az(c) or gric_of(c) in BOUNDARY_GRICONS or c["style"].get("rounded") == "1":
+            continue
+        x0, y0, x1, y1 = c["box"]
+        for out in groups:
+            bx0, by0, bx1, by1 = cells[out]["box"]
+            if gric_of(cells[out]) not in BOUNDARY_GRICONS or inside(cells[out]["box"], c["box"]):
+                continue
+            past = max(bx0 - x0, by0 - y0, x1 - bx1, y1 - by1)
+            shared = max(0, min(x1, bx1) - max(x0, bx0)) * max(0, min(y1, by1) - max(y0, by0))
+            if past > 1 and shared > 0.5 * (x1 - x0) * (y1 - y0):
+                add("W", "box-over-border", "%s sticks out %d px over the border of %s: move it in, or widen %s; 30 px "
+                    "between the two borders (reference/layout.md -> \"Margins\")" % (cid, round(past), out, out))
 
     def same_scope(a, b):
         """Both boxes in one VPC - or anywhere, in a diagram that draws none."""

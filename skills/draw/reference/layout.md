@@ -104,9 +104,10 @@ passes the page off as an AWS publication stays out (`reference/style.md` ->
 Size the canvas to the drawing and every boundary to what it holds. Empty
 page and empty bands inside boxes make the diagram smaller when it is scaled
 to fit a slide or a README, and they say nothing. `lint.py` reports
-`page-margin` (more than 60 px of empty page beyond the drawing on a side)
-and `loose-box` (a border more than 60 px — the top border 100 px — from the
-nearest thing inside it).
+`page-margin` (more than 60 px of empty page beyond the drawing on a side),
+`loose-box` (a border more than 60 px — the top border 100 px — from the
+nearest thing inside it) and `box-over-border` (a box that sticks out of the tier
+or VPC it stands in).
 
     page            title at (40, 30) and the rule at 160 as `title()` draws
                     them; the outermost box 30 px under the rule; the canvas
@@ -308,7 +309,9 @@ one service:
     grid = ContainerGrid("ecs", 540, 630)
     grid.node("EC2 instance", "1a, 1c")         # one box for all: EC2 instance (2AZ)
     grid.column("web")                          # the service, "svc-web" for the edges; no each=, one task icon
-    ALB_X, DB_X = grid.above("web"), grid.cx("web")     # load balancer, service and database on one line
+    ALB_X, DB_X = grid.above("web"), grid.below("web", 440)
+    # As on Fargate, the one arrow to the endpoint box leaves the service and ends on the box, centred on grid.cy("web").
+    d.edge("e7", "svc-web", "grp-vpce", (1, 0.5), (0, 0.5), dashed=1)
 
 - EKS on Fargate has no node: the Pod stands in the cluster frame with
   `Pod<div><i>AWS Fargate</i></div>` and its own `az=`.
@@ -395,9 +398,11 @@ pull and the logs are the `cluster`'s:
     other column -> a service   points=grid.over("api", BX - 30, y): over the top and down the lane left
                                 of the endpoint box; from (0.5, 0), or (0.85, 0) with leave=0.85 when
                                 the load balancer's arrow has the top centre
-    column -> database          (0.5, 1) -> (0.5, 0) of the DB cluster frame, which stands under the column
-                                that uses it most; a second column joins 30 px above the frame
-    cluster -> ECR, logs        exit_at=grid.side(y), (0, 0.5), dashed
+    column -> database          DB_X = grid.below("api", 440), the centre of the DB cluster frame under the
+                                column that uses it most; for every column that uses it
+                                points=grid.down("api", DB_X, Y_DB + 30), (0.5, 1) -> (0.5, 0)
+    cluster -> ECR, logs        exit_at=grid.side(y), (0, 0.5), dashed; with ONE column its own arrow to the
+                                endpoint box says it, as in the simple picture
 
 **When it gets too wide.** On a slide 1280 px wide the 16 px labels of a 2000 px
 page are 10 px high, those of a 2400 px page under 9. When the picture is wider than

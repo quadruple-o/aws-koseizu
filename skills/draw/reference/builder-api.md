@@ -180,7 +180,9 @@ grid.draw(d)                                     # after the subnet it stands in
 - `grid.cx(name)`, `grid.cy(name)`: the centre of a column, for what lines up with it.
 - Waypoints for `d.edge(points=..)`: `grid.above(*names)` is the x of a load
   balancer over the columns it sends to, `grid.drop(x, name)` leads from there into a
-  column, `grid.over(name, to, y=None, leave=0.5)` from a column's top over its
+  column; `grid.below(name, w)` is the centre x of something `w` wide under a column
+  (the DB cluster frame), `grid.down(name, x, y)` leads from the column down to it;
+  `grid.over(name, to, y=None, leave=0.5)` leads from a column's top over its
   neighbours to another column (`to` = its name) or to a lane (`to` = its x) and down
   to `y`; `grid.side(y)` is the `exit_at` on the cluster frame's right border.
 - Ids: `cluster`; `node-group` or `node-group-<name>`; `node-1`, `node-2` ... in the
