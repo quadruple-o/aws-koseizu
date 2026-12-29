@@ -743,6 +743,76 @@ def test_a_zone_without_a_task_of_one_service_is_no_loose_box(tmp_path):
     assert by_hand("both", 310, 310) == ["svc-0", "svc-1"]              # nothing needs the height: still loose
 
 
+def test_the_cases_count_the_pods_of_each_deployment(tmp_path):
+    """A picture with the right total and the numbers on the wrong Deployment, or unevenly over the nodes, fails."""
+    def verdicts(cid, make, *each):
+        g = make()
+        for col, n in zip((c for grp in g._groups for c in grp["cols"]), each):
+            col["each"] = n
+        out = _grid_page(g, tmp_path, cid)
+        cells, page = check_case.load(out)
+        case = next(e for e in EVALS["evals"] if e["id"] == cid)
+        counts = [a for a in case["assertions"] if "in" in a]
+        assert len(counts) >= 2, cid
+        return [check_case.check(a, cells, page, out, None)[0] for a in counts]
+
+    def grid(kind, rows, cols, group=None):
+        def make():
+            g = ContainerGrid(kind, 140, 160)
+            if group is not None:
+                g.node_group(group)
+            for i, z in enumerate(rows, 1):
+                g.node("Node %d" % i, z) if kind == "eks" or len(rows) == 3 else g.zone(z)
+            for c in cols:
+                g.column(c)
+            return g
+        return make
+    eks = grid("eks", ("1a", "1c"), ("frontend", "api", "worker"), "")
+    assert all(verdicts("eks-nodes-and-pods", eks, 1, 2, 1))
+    assert not all(verdicts("eks-nodes-and-pods", eks, 2, 1, 1))                 # 4 and 2 instead of 2 and 4
+    assert not all(verdicts("eks-nodes-and-pods", eks, 1, [3, 1], 1))            # not even over the nodes
+    ec2 = grid("ecs", ("1a", "1c", "1d"), ("web", "api"))
+    assert all(verdicts("ecs-ec2-instances", ec2, 2, 1)) and not all(verdicts("ecs-ec2-instances", ec2, 1, 2))
+    fargate = grid("ecs", ("1a", "1c"), ("web", "api", "worker"))
+    assert all(verdicts("ecs-fargate-services", fargate, 2, 1, 1))
+    assert not all(verdicts("ecs-fargate-services", fargate, 1, 1, 2))
+    assert not all(verdicts("ecs-fargate-services", fargate, [3, 1], 1, 1))
+
+
+def test_count_in_a_box_counts_an_icon_with_a_number(tmp_path):
+    out = _grid_page(_eks_grid(api=[4, 1]), tmp_path)
+    cells, page = check_case.load(out)
+
+    def ok(**kw):
+        return check_case.check({"count": "container_1", **kw}, cells, page, out, None)[0]
+    api, node = {"of": "stage", "matches": "api"}, {"of": "group_ec2_instance_contents"}
+    assert ok(**{"in": [api], "min": 2, "max": 2}) and ok(**{"in": [api], "times": True, "min": 5, "max": 5})
+    assert not ok(**{"in": [api, node], "times": True, "min": 4, "max": 4})       # 4 on one node, 1 on the other
+    assert ok(**{"in": [api, node], "times": True, "min": 1, "max": 4})
+    assert not ok(**{"in": [{"of": "stage", "matches": "nobody"}], "min": 0})     # no such box is no pass
+    assert ok(matches="×4", min=1, max=1) and not ok(matches="×5", min=1)
+
+
+@pytest.mark.parametrize("cid, right", [("eks-nodes-and-pods", "Private subnet (1a, 1c)"),
+                                        ("ecs-fargate-services", "Private subnet (1a, 1c)"),
+                                        ("ecs-ec2-instances", "Private subnet (1a, 1c, 1d)")])
+def test_the_cases_want_no_tier_name_on_a_subnet(cid, right, tmp_path):
+    case = next(e for e in EVALS["evals"] if e["id"] == cid)
+    labels = [a for a in case["assertions"] if a.get("label_of") == "group_security_group"]
+
+    def ok(name, label):
+        d = Diagram(width=1000, height=900)
+        d.subnet("public", 100, 100, 600, 160, "public", label.replace("Private", "Public"))
+        for i, tier in enumerate(("app", "data")):
+            d.subnet(tier, 100, 300 + 200 * i, 600, 160, tier, label)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        cells, page = check_case.load(out)
+        return all(check_case.check(a, cells, page, out, None)[0] for a in labels)
+    assert ok("right", right)
+    assert not ok("tier", right.replace(" (", " (application) (")) and not ok("div", right.replace(" (", "<div>data</div> ("))
+
+
 def test_a_deployment_is_no_part_of_one_node_and_a_pod_has_its_deployment(tmp_path):
     def found(name, box, pods):
         d = Diagram(width=1000, height=700)
@@ -1832,9 +1902,11 @@ def test_every_case_uses_known_assertions():
 def test_no_case_ends_an_edge_on_the_ecs_cluster_where_it_draws_the_service():
     """Edges attach to the ECS SERVICE frame (layout.md "ECS and EKS"). `ecs` is the cluster frame's glyph, so an
     assertion that names it finds no edge: min fails on a right drawing, max 0 passes on a wrong one. The overview
-    of a large environment has no service frame; there the edges end on the cluster."""
+    of a large environment has no service frame; there the edges end on the cluster. A picture in the earlier style,
+    which a revision keeps, has ECS as one service icon."""
     for case in EVALS["evals"]:
-        if case["id"].startswith("tfstate-large"):
+        one_icon = any(a.get("count") == "ecs" and a.get("form") == "service" and a.get("min", 1) for a in case["assertions"])
+        if case["id"].startswith("tfstate-large") or one_icon:
             continue
         for c in case["assertions"]:
             ends = (c["edge"].get("from"), c["edge"].get("to")) if "edge" in c else ()
@@ -1862,10 +1934,14 @@ def test_every_case_is_well_formed():
             for key in ("label_matches", "from_matches", "to_matches"):
                 if key in a.get("edge", {}):
                     re.compile(a["edge"][key])
+            for box in a.get("in", []):
+                assert "count" in a and set(box) <= {"of", "matches"} and box["of"], "%s: %s" % (cid, a)
+                re.compile(box.get("matches", ""))
             if "max" in a:
                 assert a.get("min", 1) <= a["max"], "%s: %s can never hold" % (cid, a)
         for example, dest in (e.get("setup") or {}).get("build", {}).items():
-            assert (SKILL / "examples" / example).is_file(), "%s: setup names a missing example %s" % (cid, example)
+            source = (ROOT / "tests" / "fixtures" if "/" in example else SKILL / "examples") / example
+            assert source.is_file(), "%s: setup names a missing generator %s" % (cid, example)
             assert dest.endswith(".py") and not Path(dest).is_absolute() and ".." not in Path(dest).parts, cid
             # the request has to name the diagram the setup builds, or the agent has nothing to revise
             assert dest[:-3] + ".drawio.png" in e["query"], "%s: the query does not name %s" % (cid, dest)

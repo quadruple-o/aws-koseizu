@@ -104,8 +104,9 @@ def run_case(case: dict, out: Path, model: str, timeout: int) -> tuple[str, str]
 
 def prepare(case: dict, work: Path) -> dict[Path, bytes]:
     """What the case's `setup` puts into the agent's working directory before it starts: `build` maps a
-    shipped example to the path of a generator, which is copied there and built into the .drawio.png beside
-    it (a revision needs a diagram to revise); `copy` maps a file or directory under tests/fixtures to where
+    shipped example, or with a directory in its name a generator under tests/fixtures, to the path of a
+    generator, which is copied there and built into the .drawio.png beside it (a revision needs a diagram
+    to revise); `copy` maps a file or directory under tests/fixtures to where
     the request says it is (state files, a repository to read). Returns the built diagrams and their bytes."""
     given: dict[Path, bytes] = {}
     for fixture, dest in (case.get("setup") or {}).get("copy", {}).items():
@@ -118,7 +119,7 @@ def prepare(case: dict, work: Path) -> dict[Path, bytes]:
     for example, dest in (case.get("setup") or {}).get("build", {}).items():
         gen = work / dest
         gen.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / "skills" / "draw" / "examples" / example, gen)
+        shutil.copy((FIXTURES if "/" in example else ROOT / "skills" / "draw" / "examples") / example, gen)
         b = subprocess.run([sys.executable, str(ROOT / "skills" / "draw" / "scripts" / "build.py"), str(gen)],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
         png = gen.with_name(gen.stem + ".drawio.png")

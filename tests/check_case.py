@@ -16,7 +16,12 @@ Assertion vocabulary (each is a JSON object; keys not listed are ignored):
                                                       check as asked for (`d.asked()`) beyond the ones listed:
                                                       a W may be waived by the request, not by the agent
   {"count": "<stencil>", "form": "service|icon|group|any", "min": N, "max": M}
-                                                      cells drawn with that aws4 stencil
+                                                      cells drawn with that aws4 stencil. "matches": only
+                                                      those whose label matches; "times": true counts an icon
+                                                      labelled ×5 as 5; "in": [{"of": "<group stencil or
+                                                      stage>", "matches": "<regex>"}, ...] counts inside one box
+                                                      of each kind, and the bounds hold for every combination:
+                                                      the Pods of Deployment api on each node
   {"count_box": "az|multi_az|stage|tile|callout", "min": N, "max": M}
                                                       builder boxes with no group icon
   {"label_of": "<stencil>", "form": "...", "matches": "<regex>", "min": N, "max": M}
@@ -92,6 +97,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import html
+import itertools
 import json
 import re
 import sys
@@ -382,10 +388,25 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
 
     if "count" in a:
         form = a.get("form", "any")
-        n = sum(1 for c in cells if _match_stencil(c, a["count"], form))
+        rx = re.compile(a.get("matches", ""), re.S)
+        found = [c for c in cells if _match_stencil(c, a["count"], form) and rx.search(_plain(c.value))]
+
+        def total(some) -> int:
+            times = [re.search(r"×\s*(\d+)", _plain(c.value)) if a.get("times") else None for c in some]
+            return sum(int(t.group(1)) if t else 1 for t in times)
         lo, hi = _bounds(a)
-        return _in_bounds(n, lo, hi), "count %s (%s) = %d (min %s%s)" % (
-            a["count"], form, n, lo, "" if hi is None else ", max %s" % hi)
+        want = "(min %s%s)" % (lo, "" if hi is None else ", max %s" % hi)
+        what = "count %s (%s)%s" % (a["count"], form, " /%s/" % a["matches"] if "matches" in a else "")
+        if "in" not in a:
+            n = total(found)
+            return _in_bounds(n, lo, hi), "%s = %d %s" % (what, n, want)
+        kinds = [[b for b in _containers(cells, k["of"]) if re.search(k.get("matches", ""), _plain(b.value), re.S)]
+                 for k in a["in"]]
+        what += " in " + " and ".join("%s /%s/" % (k["of"], k.get("matches", "")) for k in a["in"])
+        if not all(kinds):
+            return False, what + ": no such box"
+        ns = [total(c for c in found if all(c.inside(b) for b in boxes)) for boxes in itertools.product(*kinds)]
+        return all(_in_bounds(n, lo, hi) for n in ns), "%s = %s %s" % (what, ", ".join(map(str, ns)), want)
 
     if "label_of" in a:
         rx = re.compile(a["matches"], re.S)

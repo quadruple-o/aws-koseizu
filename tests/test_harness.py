@@ -302,11 +302,13 @@ def test_run_evals_prepare_does_nothing_without_a_setup(tmp_path):
 
 
 @pytest.mark.skipif(not RENDER, reason="builds a diagram (AWSDIAGRAM_TEST_RENDER=1)")
-def test_run_evals_prepare_builds_the_diagram_a_revision_starts_from(tmp_path):
+@pytest.mark.parametrize("cid, where", [("revise-existing", "tests/out/revise"),          # a shipped example
+                                        ("revise-earlier-style", "docs/arch")])          # tests/fixtures/version-1
+def test_run_evals_prepare_builds_the_diagram_a_revision_starts_from(cid, where, tmp_path):
     runner = _run_evals()
-    case = next(e for e in EVALS["evals"] if e["id"] == "revise-existing")
+    case = next(e for e in EVALS["evals"] if e["id"] == cid)
     given = runner.prepare(case, tmp_path)
-    png = tmp_path / "tests" / "out" / "revise" / "orders.drawio.png"
+    png = tmp_path / where / "orders.drawio.png"
     assert list(given) == [png] and given[png] == png.read_bytes()
     assert (png.parent / "orders.py").is_file()
     assert _py(SCRIPTS / "drawio_png.py", "--verify", png).returncode == 0
