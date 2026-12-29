@@ -297,8 +297,9 @@ constraint decides most of the layout.
 ### 4. Write the generator
 
 Copy the closest example in `examples/` and edit it; each docstring carries its
-grid numbers. For a new diagram, take out every service of the example that the
-request does not name (S3 and Bedrock in the first one; ECR stays with ECS):
+grid numbers. The example is a layout, not a list of services: in a new diagram,
+S3, Bedrock and any other service that the request neither names nor implies goes
+out. The standard picture above (load balancer, NAT gateways, ECR with ECS) stays:
 
 | Example | Covers |
 | --- | --- |
