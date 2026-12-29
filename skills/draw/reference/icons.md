@@ -210,18 +210,20 @@ and it keeps every instance recognisable as the same product.
 
 ## Amazon ECS and Amazon EKS: icons for the levels
 
-A container workload in a VPC shows its levels, one box inside the other. The
-calls, the sizes and where the edges attach are in `reference/layout.md` → "ECS
-and EKS"; these are the glyphs:
+A container workload in a VPC shows its levels. The calls, the sizes and where the
+edges attach are in `reference/layout.md` → "ECS and EKS" and "ECS and EKS in
+detail"; these are the glyphs:
 
 | Level | Drawn as | Label |
 | --- | --- | --- |
 | ECS cluster | `frame(.., C.COMPUTE, gricon="ecs")` | `Amazon ECS<div>cluster</div>` |
 | EC2 instance (EC2 launch type) | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents", az=..)` | `EC2 instance` |
-| ECS service | `frame(.., C.COMPUTE, gricon="ecs_service")` | `Amazon ECS<div>service</div>` |
+| ECS service | `frame(.., C.COMPUTE, gricon="ecs_service")` | `Amazon ECS<div>service</div>`; one of several `ECS service<div><i>web</i></div>` |
+| Deployment, one of several | `stage(..)` — no official icon | `Deployment<div><i>api</i></div>` |
+| A task with its containers | `frame(.., C.COMPUTE, gricon="ecs_task")` around `icon("container_1")` | `Task`; `app`, `log router` |
 | ECS task | `icon("ecs_task")` | `Task<div><i>AWS Fargate</i></div>`, or the application's name in italics |
 | EKS cluster | `frame(.., C.COMPUTE, gricon="eks")` | `Amazon EKS<div>cluster</div>` |
-| EKS node | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents", az=..)` | `Managed node (Amazon EC2)` |
+| EKS node | `group(.., C.COMPUTE, gricon="group_ec2_instance_contents", az=..)` | `Managed node<div>Amazon EC2</div>`; one by one `Node 1<div>m7i.large</div>` |
 | Pod | `icon("container_1")` | `Pod<div><i>Web アプリ</i></div>` |
 
 The package has no Pod, node or namespace icon. The launch type is a word in a
@@ -231,7 +233,7 @@ label, never a `fargate` square beside the task.
 
 A load balancer is one `service("elastic_load_balancing")` square, labelled
 `ALB` (or `NLB`), with the role in an italic sub-label (*インターネット向け* /
-*内部向け*) and its zones under it. Where it stands, where
+*内部向け*) and its zones, `ALB (2AZ)`. Where it stands, where
 its label goes and what happens when the public tier is left out is in
 `reference/layout.md` → "Load balancers".
 

@@ -157,16 +157,22 @@ looks wrong to you is still drawn as asked, and the hand-over says what you woul
 change.
 
 - A VPC is split into **tiers**: public, private application, private data - ONE
-  filled `subnet()` box per tier, with its zones in the label: `az="1a, 1c"`.
-  There is no Availability Zone frame.
-- **Every icon in a tier says its zones too** (`az="1a, 1c, 1d"`, `"1a, 1c"`,
-  `"1a のみ"`), so that three zones, two and one are told apart. The **same role
-  is ONE icon** with all its zones - the load balancer, the task, the NAT gateway;
-  **different roles are separate icons**, each with its own zone (Aurora writer
-  `1a`, reader `1c`).
-- **ECS and EKS show their levels**: ECS cluster > service > task, with the EC2
-  instance between cluster and service on the EC2 launch type; EKS cluster > Node >
-  Pod. `reference/layout.md` → "ECS and EKS" has the calls to copy.
+  filled `subnet()` box per tier. There is no Availability Zone frame.
+- **Zones are in the labels.** Pass their names, `az="1a, 1c"`, to every `subnet()`
+  and every icon in a tier; the builder writes `Private subnet (1a, 1c)` on the
+  tier and `ALB (2AZ)` on the icon. A service in a single zone is `az="1aのみ"`.
+  The **same role is ONE icon** with all its zones - the load balancer, the task,
+  the NAT gateway; **different roles are separate icons**, each with its own zone
+  (Aurora writer `az="1a"`, reader `az="1c"`).
+- **ECS and EKS show their levels**: ECS cluster > service > task; EKS cluster >
+  Node > Pod; on the EC2 launch type the service crosses the EC2 instance box. One
+  icon per role is the default.
+- **Nodes, instances, Pods, tasks and containers are drawn one by one only when the
+  request gives their number or names, names two or more services or Deployments, or
+  asks for the detail.** Then the machines are rows, the services or Deployments
+  columns across them, and `ContainerGrid` computes the boxes: `reference/layout.md`
+  → "ECS and EKS in detail". Never invent an instance type, a replica count or a name
+  the request does not give.
 - An internet-facing load balancer and the NAT gateway sit in the public tier.
 - S3, ECR, Bedrock and other regional services are reached over VPC endpoints
   rather than the NAT gateway: ONE `stage()` box labelled 「VPC エンドポイント経由」
@@ -205,7 +211,7 @@ Prose is Japanese by default; AWS names stay English, verbatim:
 | Stage boxes that are not AWS boundaries (取り込み, 可視化), generic actors (利用者, オンプレミス) | 日本語 |
 | **An icon's main label** — the AWS service or resource name | **English, verbatim**, under the glyph (to the right of an icon on the spine whose flow drops straight down). One exception: a load balancer is labelled `ALB` / `NLB` |
 | The stage box around the services reached over VPC endpoints | 日本語 「VPC エンドポイント経由」 (English diagram: "via VPC endpoints") |
-| Boundary labels (AWS Cloud, VPC 10.0.0.0/16, Public subnet, Private subnet (application), Amazon ECS cluster, Shared services VPC, Production account) and the zones (1a, 1c) | English |
+| Boundary labels (AWS Cloud, VPC 10.0.0.0/16, Public subnet, Private subnet, Amazon ECS cluster, Shared services VPC, Production account) and the zones, `(1a, 1c)`, `(2AZ)` | English; only `(1aのみ)` is Japanese ("1a only" in an English diagram) |
 
 Never translate an AWS name or bolt a Japanese word onto it; the role goes in
 the italic sub-label:
@@ -257,9 +263,10 @@ centre of a face, and a label under an icon blocks its bottom face — that one
 constraint decides most of the layout.
 
 - **VPC diagram** → layout.md "The grid": the tiers are rows, one `subnet()` per
-  tier → "Subnet tiers and zones", "One icon per role". The request runs down the
+  tier → "Subnet tiers", "Zone labels", "One icon per role". The request runs down the
   spine, the tiers' centre line: load balancer → "Load balancers", then the ECS
-  service frame or the EKS cluster frame → "ECS and EKS", then the database, whose
+  service frame or the EKS cluster frame → "ECS and EKS" (numbers or names of nodes,
+  Pods, services, tasks: "ECS and EKS in detail"), then the database, whose
   path forks just above the writer and the reader → "The application -> database
   path". The NAT gateway stands in the public tier without a line → "NAT gateways".
   The right of the page is for the services reached over VPC endpoints → "Regional
@@ -293,13 +300,15 @@ grid numbers:
 
 | Example | Covers |
 | --- | --- |
-| `multi_az_alb_ecs_aurora.py` | multi-AZ VPC with ECS on Fargate: three tiers with their zones in the labels, one ALB and one NAT gateway icon, ECS cluster > service > task, one drop down the spine that forks above the Aurora writer (1a) and reader (1c), S3 / ECR / Bedrock in one "via VPC endpoints" box reached by one arrow, Route 53 outside the Region |
+| `multi_az_alb_ecs_aurora.py` | multi-AZ VPC with ECS on Fargate: three tiers with their zones in the labels, one ALB and one NAT gateway icon `(2AZ)`, ECS cluster > service > task, one drop down the spine that forks above the Aurora writer (1a) and reader (1c), S3 / ECR / Bedrock in one "via VPC endpoints" box reached by one arrow, Route 53 outside the Region |
 | `serverless_api.py` | no VPC: CloudFront → API Gateway → Lambda → DynamoDB, stage boxes |
 | `hybrid_dx_vpn_tgw.py` | Direct Connect / VPN → Transit Gateway → two VPCs, on-premises box |
 | `multi_region_dr.py` | two Regions side by side, Route 53 failover, Aurora Global Database, S3 replication |
 | `multi_account_cicd.py` | three accounts: tooling → dev / prod, cross-account IAM roles in the account's band OUTSIDE the Region box, shared ECR |
 | `agentcore_agent.py` | Bedrock AgentCore: Runtime / Gateway / Memory / Identity as plain icons, Cognito, Knowledge Bases, an in-house API in a Corporate data center box outside the AWS Cloud |
-| `eks_managed_nodes.py` | the same VPC with Amazon EKS: cluster frame > one Node box (Amazon EC2, `1a, 1c`) > Pod, no control plane (drawn only when the request is about it); the ALB, the database path and the endpoint arrow all on the cluster frame |
+| `eks_managed_nodes.py` | the same VPC with Amazon EKS: cluster frame > one Node box (Amazon EC2, `(2AZ)`) > Pod, no control plane (drawn only when the request is about it); the ALB, the database path and the endpoint arrow all on the cluster frame |
+| `eks_nodes_and_pods.py` | EKS in DETAIL, `ContainerGrid`: two nodes in a managed node group as rows, three Deployments as columns, their Pods where they cross, a queue in the endpoint box. Also the one to copy for ECS on EC2 and for two node groups |
+| `ecs_fargate_services.py` | ECS on Fargate in DETAIL, `ContainerGrid`: three services with their tasks, one row per zone, the two containers of a task, one ALB in front of two services |
 | `existing_overview.py` | overview of a LARGE existing environment (`inventory.py` prints `== LARGE ENVIRONMENT`): one icon per `GROUP` line with the count in the sub-label (*サービス ×6*), a second icon row in the data tier, the endpoint box that takes ONE arrow per source, the event-driven groups in a stage box outside the VPC, the `# HAND-OVER:` block |
 
 `reference/builder-api.md` lists every builder call, its arguments, the colour
@@ -396,13 +405,14 @@ is normal.
 - no two lines that read as one: each `edge-parallel-close` I line is a pair
   under 20 px apart over a long run - right for the short fan out of one face,
   otherwise give each its own lane
-- subnets: one filled box per tier, its zones in the label; the load balancer and
-  the NAT gateway inside the public tier; no Availability Zone frames
+- subnets: one filled box per tier, its zones named in the label; the load balancer
+  and the NAT gateway inside the public tier; no Availability Zone frames
 - every icon in a tier says its zones, itself or in the box around it; one icon per
   role - never the same icon twice for two zones; writer and reader apart
-- ECS shows cluster > service > task (EC2 launch type: and the instance), EKS
-  cluster > Node > Pod, each box clear inside the next, the edges on the service
-  frame (ECS) or the cluster frame (EKS)
+- ECS shows cluster > service > task, EKS cluster > Node > Pod, the edges on the
+  service frame (ECS) or the cluster frame (EKS). In detail: each service or
+  Deployment crosses every node it runs on, the edges are on those columns, and every
+  number and name in the picture is in the request
 - an icon on the spine whose flow drops straight to the tier below has its label to
   the RIGHT and the drop is one vertical line with no bend
 - the services reached over VPC endpoints are ONE `stage()` box labelled 「VPC
@@ -499,7 +509,7 @@ request says nothing else ("The request wins"):
 
 | Path | Use | Contents |
 | --- | --- | --- |
-| `scripts/awsdiagram.py` | import | The builder: `Diagram` (`group`, `subnet`, `frame`, `stage`, `callout`, `service`, `icon`, `edge`, badges, panel; `asked` for what the request wants drawn differently), colour constants `C`, stencil check in `save()`, overflow warnings |
+| `scripts/awsdiagram.py` | import | The builder: `Diagram` (`group`, `subnet`, `frame`, `stage`, `callout`, `service`, `icon`, `edge`, badges, panel; `asked` for what the request wants drawn differently), `ContainerGrid` for EKS and ECS in detail, colour constants `C`, stencil check in `save()`, overflow warnings |
 | `scripts/build.py` | run | Generator → `.drawio.png` in one step: generate, lint, render, embed. The only command a normal diagram needs |
 | `scripts/probe.py` | run | Look up stencil names; render a sheet of what they draw as |
 | `scripts/inventory.py` | run | An existing environment as an inventory: one or several `.tfstate` files (network, resources, edges with their evidence, secrets left out), or the blocks of `*.tf` files |
@@ -509,7 +519,7 @@ request says nothing else ("The request wins"):
 | `scripts/preview.py` | run | Local viewer page for interactive checks |
 | `scripts/requirements.txt` | read | Python dependencies |
 | `reference/builder-api.md` | read | Every builder call, arguments, text budgets, colour per service |
-| `reference/layout.md` | read | What to do when the request asks for something else; grid recipe, subnet tiers and zones, ECS and EKS, load balancers, regional services over VPC endpoints, one edge per face, lanes, frames, hubs, several Regions, several accounts, services outside the VPC, non-VPC diagrams |
+| `reference/layout.md` | read | What to do when the request asks for something else; grid recipe, subnet tiers, zone labels, ECS and EKS, the same in detail, load balancers, regional services over VPC endpoints, one edge per face, lanes, frames, hubs, several Regions, several accounts, services outside the VPC, non-VPC diagrams |
 | `reference/icons.md` | read | Service vs resource icons, names that lie, actors, group icons, colour per service |
 | `reference/style.md` | read | Exact colours, sizes as ratios of the icon; which official look this is |
 | `reference/existing.md` | read | Drawing what already exists: from the inventory to the picture, which edges the evidence allows, Terraform code without a state, what is not supported (CloudFormation, CDK), too much for one page, what the hand-over adds |

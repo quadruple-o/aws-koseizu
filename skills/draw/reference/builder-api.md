@@ -80,9 +80,11 @@ d.multi_az(cid, x, y, w, h, label="マルチ AZ 冗長化", label_bottom=False, 
 d.tile(cid, label, x, y, w, h, fill="light-dark(#F0F0F0,#3A3F44)")   # pale filled box; kept for older generators
 ```
 
-`az="1a, 1c"` puts the Availability Zones on the last line of the label, on
-`subnet()`, `group()`, `frame()`, `service()` and `icon()` alike
-(`reference/layout.md` → "Subnet tiers and zones").
+`az="1a, 1c"` writes the Availability Zones into the label, on `subnet()`,
+`group()`, `frame()`, `service()` and `icon()` alike: a subnet names them, `Private
+subnet (1a, 1c)`, everything else says how many, `ALB (2AZ)`, and one zone is
+named, `(1a)` or `(1aのみ)` (`reference/layout.md` → "Zone labels"). Pass the names;
+the builder counts and puts the brackets where they belong.
 
 The standard boundaries, in the form the official deck draws them:
 
@@ -91,7 +93,7 @@ The standard boundaries, in the form the official deck draws them:
 | AWS Cloud | `group(.., C.LINE, gricon="group_aws_cloud")` (`group_aws_cloud_alt` is the logo variant) |
 | Region | `group(.., C.REGION, gricon="group_region", dashed=1, dash="3 1")` |
 | VPC | `group(.., C.VPC, gricon="group_vpc2")` |
-| Public / private subnet | `subnet(cid, x, y, w, h, tier, az="1a, 1c")` — `tier` is `public`, `app`, `data` or `private` and picks the stroke, the fill and the label (`Public subnet`, `Private subnet (application)`, `Private subnet (data)`, with the zones under it). ONE box per tier for the whole VPC. Pass `label=` for another name, or for CIDRs the request asks for. Subnets are the one filled boundary. The padlock (`group_security_group`) is the official subnet glyph despite the name |
+| Public / private subnet | `subnet(cid, x, y, w, h, tier, az="1a, 1c")` — `tier` is `public`, `app`, `data` or `private` and picks the stroke, the fill and the label (`Public subnet (1a, 1c)`, `Private subnet (1a, 1c)`; both private tiers have the same one). ONE box per tier for the whole VPC. Pass `label=` for CIDRs the request asks for. Subnets are the one filled boundary. The padlock (`group_security_group`) is the official subnet glyph despite the name |
 | Application / Network Load Balancer | `service("elastic_load_balancing", .., az="1a, 1c")` on the spine of the tier its nodes live in, labelled `ALB` / `NLB`. `label_pos="right"` when its flow drops straight to the box below (one vertical edge, `(0.5, 1)` to `(0.5, 0)`), under the glyph otherwise; no frame, no "load balancer node" |
 | Regional services reached over VPC endpoints (S3, ECR, Bedrock ...) | ordinary `service()` icons in a column inside ONE `stage(.., "VPC エンドポイント経由", ..)` box right of the VPC, centred vertically on the calling icon's row; ONE edge `(1, 0.5)` to `(0, 0.5)` from the caller to the box. No arrow per service, no endpoints glyph, no `callout()`; the step badge on the box's `nw` corner |
 | GuardDuty, Security Hub, Inspector, Config, CloudTrail ... | ordinary `service()` icons in ONE row inside `stage(.., "監査とセキュリティ", ..)` under the VPC; no edge to the workload |
@@ -99,6 +101,7 @@ The standard boundaries, in the form the official deck draws them:
 | Corporate data center | `group(.., C.ONPREM, gricon="group_corporate_data_center")` (`group_on_premise` shows a server) |
 | Auto Scaling group | `frame(.., C.ASG, gricon="group_auto_scaling_group")` — inside the application tier, around one instance glyph |
 | ECS cluster, ECS service | `frame(.., C.COMPUTE, gricon="ecs")` around `frame(.., C.COMPUTE, gricon="ecs_service")` around `icon("ecs_task", ..)`; edges attach to the service frame (`reference/layout.md` → "ECS and EKS") |
+| Nodes, Deployments, services, Pods and tasks one by one | `ContainerGrid` — "Container grid" below |
 | Aurora DB cluster | `frame(.., C.DATABASE, gricon="aurora")` — 30 px inside the data tier at the sides and bottom, 60 px under its top, the writer and the reader side by side, each with its own `az=` |
 | AWS account | `group(.., C.ACCOUNT, gricon="group_account")` |
 | Security group | `group(.., C.SECURITY, gricon="group_security_group")` |
@@ -144,8 +147,8 @@ d.icon(cid, shape, label, x, y, color, size=ICON, fs=LABEL_FS, label_above=False
   about 0.55 em per Latin character and 1.0 em per CJK character at 16 px, so
   `"Amazon ECS"` is ~90 px and `"バックアップ用バケット"` ~180 px — and it
   blocks the face it sits on.
-- `az="1a, 1c"` adds the zones as the last line of the label; every icon in a tier
-  has it, unless the box around it says them.
+- `az="1a, 1c"` adds the zones in brackets, after a short name or as the last line;
+  every icon in a tier has it, unless the box around it says them.
 - `label_pos` is `"bottom"` (default), `"top"` or `"right"`; `label_above=True`
   means `"top"`. A service name belongs UNDER its glyph. Moving it frees the
   bottom face (`"top"` at the cost of the top face, `"right"` at the cost of
@@ -156,6 +159,34 @@ d.icon(cid, shape, label, x, y, color, size=ICON, fs=LABEL_FS, label_above=False
   `reference/layout.md` → "Where the label goes". Shorten a name that does not
   fit (the load balancer is labelled `ALB`) rather than moving it. Where a row
   does move its labels up, keep the whole row consistent.
+
+## Container grid
+
+EKS or ECS in detail: nodes as rows, Deployments or services as columns, the Pods or
+tasks where they cross. When to use it and how to read a request into it:
+`reference/layout.md` → "ECS and EKS in detail".
+
+```python
+grid = ContainerGrid(kind, x, y, label=None)     # "eks" | "ecs"; the cluster frame's top-left corner
+grid.node_group(name="", label=None)             # frame around the rows and columns declared after it
+grid.node(name, az, note=None)                   # one row: a machine (note = instance type)
+grid.zone(az)                                    # one row on Fargate, instead of node()
+grid.column(name, each=1, kind=None, containers=None)   # one column; each = Pods per row, or a list per row
+grid.draw(d)                                     # after the subnet it stands in
+```
+
+- Declare everything, then read `grid.right` and `grid.bottom` (the cluster frame's
+  borders) to size the tier, the page and what stands right of it, then `draw()`.
+- `grid.cx(name)`, `grid.cy(name)`: the centre of a column, for what lines up with it.
+- Waypoints for `d.edge(points=..)`: `grid.above(*names)` is the x of a load
+  balancer over the columns it sends to, `grid.drop(x, name)` leads from there into a
+  column, `grid.over(name, to, y=None, leave=0.5)` from a column's top over its
+  neighbours to another column (`to` = its name) or to a lane (`to` = its x) and down
+  to `y`; `grid.side(y)` is the `exit_at` on the cluster frame's right border.
+- Ids: `cluster`; `node-group` or `node-group-<name>`; `node-1`, `node-2` ... in the
+  order declared; `dep-<name>` (EKS) or `svc-<name>` (ECS). Edges attach to the
+  columns, pulls and logs to `cluster`.
+- More than 3 in one row become one icon with ×N.
 
 ## Edges
 

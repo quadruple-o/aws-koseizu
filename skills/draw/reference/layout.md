@@ -12,7 +12,7 @@ with a two-line label under it is an 88 px block, with a three-line one 107 px.
 
 Terms: **boundary** — an AWS box (Cloud, Region, VPC, subnet) with a
 **group icon** in its corner; **tier** — a subnet box; **zones** — the
-Availability Zones, said in labels: `1a, 1c`; **frame** — the dashed box from
+Availability Zones, said in labels: `(1a, 1c)`, `(2AZ)`; **frame** — the dashed box from
 `frame()` for a resource that holds others (an ECS cluster and its service, an
 EKS cluster, an Aurora DB cluster, an Auto Scaling group); **stage box** — the
 dashed grey group from `stage()`; **edge** — a connection line; **face** — one
@@ -26,9 +26,11 @@ which the request runs; **lane** — an empty strip edges run through;
 - When the request asks for something else
 - Margins: the page hugs the drawing
 - The grid
-- Subnet tiers and zones
+- Subnet tiers
+- Zone labels
 - One icon per role
 - ECS and EKS
+- ECS and EKS in detail
 - Where the label goes
 - Load balancers
 - Regional services reached over VPC endpoints
@@ -74,6 +76,8 @@ user's own words; the W becomes an I and the build is clean:
                               for them"; asked("az-frame", ..)
     one icon per zone         an icon each, its own zone in its label;
                               asked("zone-twins", ..)
+    nodes, Pods, tasks,       "ECS and EKS in detail": no W, so no asked()
+    containers one by one
     ECS or EKS as one icon    service("ecs", ..) in the tier;
                               asked("container-levels", ..)
     account IDs               in the account box's label, exactly as the
@@ -112,8 +116,8 @@ nearest thing inside it).
     box in a box    30 px between an outer border and an inner one on the
                     sides and the bottom, where nothing else sits in the band.
                     On the top, the outer label band plus the clearance under
-                    it: 50 px under a one-line label (AWS Cloud, Region),
-                    60 px under a two-line one (VPC, a tier, a frame)
+                    it: 50 px in the AWS Cloud and the Region, 60 px in a VPC,
+                    a tier or a frame
     box around icons  20 px under the lowest label in a frame, 40 px in a tier
                     or a stage box; at the sides 20 to 40 px from the outermost
                     label - or badge, when a corner badge reaches further. The
@@ -152,11 +156,12 @@ the workload reaches over VPC endpoints goes.
 `examples/multi_az_alb_ecs_aurora.py` is the reference grid:
 
     tier            600 wide, all the same width, 40 px between them; group
-                    icon and two-line label (tier, zones) in the top-left. 600 is
-                    twice the longest label's right end (277) + 20 px, so the
-                    spine passes beside every label. Public 180 tall,
-                    application 370 (ECS) or 350 (EKS), data 315: what it holds
-                    plus the margins above
+                    icon and label ("Private subnet (1a, 1c)") in the top-left.
+                    At 600 the spine passes beside every label, and the load
+                    balancer with its label and the NAT gateway fit right of it.
+                    Public 180 tall, application 370 (ECS) or 350 (EKS), data
+                    315: what it holds plus the margins above. Wider when a
+                    cluster is drawn in detail ("ECS and EKS in detail")
     spine           x = the tiers' centre (800): the load balancer, the frames
                     and the task or Pod icon are centred on it; two members of
                     one frame stand 120 px left and right of it
@@ -175,51 +180,71 @@ the workload reaches over VPC endpoints goes.
                     40 px past the endpoint group's box and the Cloud 30 px
                     past the Region ("Margins")
 
-## Subnet tiers and zones
+## Subnet tiers
 
 Split a VPC into tiers: the public tier, the private application tier and the
-private data tier. Draw **one `subnet()` box per tier for the whole VPC**,
-filled, with its zones on the label's second line:
+private data tier. Draw **one `subnet()` box per tier for the whole VPC**, one
+above the other, filled:
 
-    d.subnet("sn-pub", 500, 350, 600, 180, "public", az="1a, 1c")   # Public subnet / 1a, 1c
-    d.subnet("sn-app", 500, 570, 600, 370, "app", az="1a, 1c")      # Private subnet (application) / 1a, 1c
-    d.subnet("sn-db", 500, 980, 600, 315, "data", az="1a, 1c")      # Private subnet (data) / 1a, 1c
+    d.subnet("sn-pub", 500, 350, 600, 180, "public", az="1a, 1c")   # Public subnet (1a, 1c)
+    d.subnet("sn-app", 500, 570, 600, 370, "app", az="1a, 1c")      # Private subnet (1a, 1c)
+    d.subnet("sn-db", 500, 980, 600, 315, "data", az="1a, 1c")      # Private subnet (1a, 1c)
 
-There is **no Availability Zone frame** and no box per zone: the labels say the
-zones, and every icon in a tier says its own (`az=` on `service()`, `icon()`,
-`group()` and `frame()`), so the reader sees which part runs in three zones,
-which in two and which in one:
+The label is public or private and the zones, nothing else. Two private tiers
+carry the same label, and that is right: what stands in them says what they are
+for. Do not add "(application)" or "(data)".
 
-    az="1a, 1c, 1d"     three zones
-    az="1a, 1c"         two zones
-    az="1a のみ"         one zone only (English diagrams: "1a only")
-    az="2 AZ"           the number, where the names are not known (Terraform code
-                        that takes them from a variable or a data source)
-
-The names are the Region's, without its prefix: `1a, 1c, 1d` in ap-northeast-1,
-`3a, 3b, 3c` in ap-northeast-3, `1a, 1b, 1c` in us-east-1. An icon inside a box
-that says the zones (the Pod in its Node) does not repeat them; an icon on the
-VPC border or outside the VPC has none.
-
-`lint.py` reports `zone-missing`, `zone-twins`, `az-frame`, `subnet-cidr`,
-`subnet-unfilled` and `subnet-tier` (one tier drawn as two boxes).
+There is **no Availability Zone frame** and no box per zone.
 
     CIDRs           the VPC box says its CIDR; a tier does not
     fewer tiers     a VPC with no data tier drops that row; a VPC with one
-                    private tier only uses tier="private". Name the tier
-                    whenever two private boxes are stacked in one VPC with
-                    label="Private subnet (directory)"
-                    (`examples/hybrid_dx_vpn_tgw.py`)
+                    private tier only uses tier="private"
     leaving one out a page too small for the public tier may omit it, but then
                     the note has to say so and the load balancer stands in the
                     band between the VPC border and the tiers
 
+`lint.py` reports `subnet-tier` (one tier drawn as two boxes: one per zone, side
+by side, or two public ones), `subnet-cidr`, `subnet-unfilled` and `az-frame`.
+
+## Zone labels
+
+Every tier and every icon in a tier says its zones, in brackets after the name.
+Pass `az=` to `subnet()`, `service()`, `icon()`, `group()` or `frame()` and write
+the zones' **names**; the builder writes the label and does the counting:
+
+    call                                  label               for
+    subnet(.., az="1a, 1c")               (1a, 1c)            a tier: the names of its zones
+    service / icon(.., az="1a, 1c")       ALB (2AZ)           a role that runs in several zones:
+                                                              how many
+    group(.., az="1a, 1c")                EC2 instance (2AZ)  one box for the machines of several
+                                                              zones
+    service / icon / group(.., az="1a")   (1a)                one member of a larger whole: the
+                                                              Aurora writer, a reader, one node
+    service / icon(.., az="1aのみ")        (1aのみ)             a service that runs in one zone
+                                                              only (English diagrams: "1a only")
+    any of them, az="2AZ"                 (2AZ)               the names are not known (Terraform
+                                                              code that reads them from a variable)
+
+- **`1a` or `1aのみ`?** `1aのみ` tells the reader that this service stops with the
+  zone: a single NAT gateway, a single-AZ RDS instance, one EC2 server. A writer
+  has its reader and a node its neighbour, so they say `1a`.
+- `2AZ` has no space. Never write the brackets into a label by hand.
+- Under an icon the brackets follow a short name on its line (`NAT gateway (2AZ)`)
+  and are the last line when a role stands under the name or the name is long.
+- The names are the Region's, without its prefix: `1a, 1c, 1d` in ap-northeast-1,
+  `3a, 3b, 3c` in ap-northeast-3, `1a, 1b, 1c` in us-east-1.
+- An icon inside a box that says the zones (the Pod in its Node) does not repeat
+  them; an icon on the VPC border or outside the VPC has none.
+
+`lint.py` reports `zone-missing` and `zone-twins`.
+
 ## One icon per role
 
-Things with the **same role are ONE icon** that names all its zones: one load
-balancer, one NAT gateway (`1a, 1c`, although there is one in each zone), one
-task icon, one EC2 instance of an Auto Scaling group, one Transit Gateway
-attachment, two Aurora readers that differ in nothing but their zone (`1c, 1d`).
+Things with the **same role are ONE icon** that says how many zones it runs in:
+one load balancer, one NAT gateway (`(2AZ)`, although there is one in each zone),
+one task icon, one EC2 instance of an Auto Scaling group, one Transit Gateway
+attachment, two Aurora readers that differ in nothing but their zone
+(`az="1c, 1d"`: `(2AZ)`).
 
 Things with **different roles stay separate**, the role in the italic sub-label
 and each with its own zone:
@@ -235,23 +260,30 @@ One icon per role puts the request path on one straight line: the internet
 gateway runs straight into the load balancer and the load balancer straight down
 into the application.
 
+Machines, tasks and Pods are counted only when the request counts them: "ECS and
+EKS in detail".
+
 ## ECS and EKS
 
-A container workload shows its **levels**, one box inside the other. Requests, the
-path to the database and the arrow to the endpoint box attach to ONE of the boxes,
-never to the task or the Pod:
+A container workload shows its **levels**. Requests, the path to the database and
+the arrow to the endpoint box attach to ONE of the boxes, never to the task or the
+Pod:
 
     ECS on Fargate   Amazon ECS cluster > Amazon ECS service > Task
-    ECS on EC2       Amazon ECS cluster > EC2 instance > Amazon ECS service > Task
+    ECS on EC2       Amazon ECS cluster > EC2 instance, crossed by the ECS service;
+                     the Task stands where they cross
     EKS              Amazon EKS cluster > Node > Pod
 
     edges attach to  the ECS SERVICE frame; the EKS CLUSTER frame
 
-The AWS diagrams these follow show a service as a box around its tasks, and a
-cluster as a box around the EC2 instances that hold the tasks or Pods. None of
-them puts a service box inside an instance box: on EC2 that order is this
-skill's, chosen because an instance belongs to the cluster and not to one
-service, and because it reads like Node > Pod.
+**Which picture?** This section is the simple one, one icon per role, and it is the
+default - also for 「2 AZ」, 「マネージドノードグループ」 or 「EC2 起動タイプ」 alone.
+Take "ECS and EKS in detail" when the request
+
+- gives a NUMBER of nodes, instances, Pods, tasks or containers,
+- NAMES nodes, node groups, Pods, tasks or containers, or two or more Deployments
+  or services, or
+- asks for the detail (「Pod の配置が分かるように」).
 
 ECS on Fargate, in an application tier of 570..940 with the spine at `SP`
 (`examples/multi_az_alb_ecs_aurora.py`):
@@ -260,36 +292,28 @@ ECS on Fargate, in an application tier of 570..940 with the spine at `SP`
     d.frame("ecs-service", "Amazon ECS<div>service</div>", SP - 160, 690, 320, 190, C.COMPUTE, gricon="ecs_service")
     d.icon("ic-task", "ecs_task", "Task<div><i>AWS Fargate</i></div>", SP - 24, 750, C.COMPUTE, az="1a, 1c")
 
-ECS on EC2: the instance the tasks run on is a solid box between the cluster and
-the service, and it carries the zones. The tier grows by 60 px, to 570..1000:
-
-    d.frame("ecs-cluster", "Amazon ECS<div>cluster</div>", SP - 240, 630, 480, 340, C.COMPUTE, gricon="ecs")
-    d.group("ecs-ec2", "EC2 instance", SP - 200, 690, 400, 250, C.COMPUTE,
-            gricon="group_ec2_instance_contents", az="1a, 1c")
-    d.frame("ecs-service", "Amazon ECS<div>service</div>", SP - 160, 750, 320, 160, C.COMPUTE, gricon="ecs_service")
-    d.icon("ic-task", "ecs_task", "Task", SP - 24, 810, C.COMPUTE)
-
-One box stands for the instances of every zone, so it can look as if the service
-lived in one instance. The step about the service - in the hand-over when the
-picture has no panel - therefore says that the service spreads its tasks over the
-instances in the zones: 「サービスはタスクを 1a と 1c の EC2 インスタンスに分散して配置する」.
-
 EKS on a node group, in an application tier of 570..920
 (`examples/eks_managed_nodes.py`):
 
     d.frame("cluster", "Amazon EKS<div>cluster</div>", SP - 200, 630, 400, 260, C.COMPUTE, gricon="eks")
-    d.group("node", "Managed node (Amazon EC2)", SP - 145, 690, 290, 170, C.COMPUTE,
+    d.group("node", "Managed node<div>Amazon EC2</div>", SP - 145, 690, 290, 170, C.COMPUTE,
             gricon="group_ec2_instance_contents", az="1a, 1c")
     d.icon("ic-pod", "container_1", "Pod<div><i>Web アプリ</i></div>", SP - 24, 750, C.COMPUTE)
 
+ECS on EC2: a service is not part of one instance, so its frame is not inside the
+instance box: it **crosses** it. Copy `examples/eks_nodes_and_pods.py`, which sizes
+the page from the grid, and declare one row for the instances of all the zones and
+one service:
+
+    grid = ContainerGrid("ecs", 540, 630)
+    grid.node("EC2 instance", "1a, 1c")         # one box for all: EC2 instance (2AZ)
+    grid.column("web")                          # the service, "svc-web" for the edges; no each=, one task icon
+    ALB_X, DB_X = grid.above("web"), grid.cx("web")     # load balancer, service and database on one line
+
 - EKS on Fargate has no node: the Pod stands in the cluster frame with
   `Pod<div><i>AWS Fargate</i></div>` and its own `az=`.
-- Several services in one cluster: one service frame each, side by side, 40 px
-  apart, the cluster frame 40 px outside them and the tiers as wide as that
-  needs. The service's own name goes in the task's sub-label. The load balancer's
-  edges fork 30 px above the frames.
-- The node group and the launch type are said in a label or a step, not as one
-  more frame. An Auto Scaling group the request names is a frame around the EC2
+- The launch type and the node group are said in a label or a step, not as one more
+  frame. An Auto Scaling group the request names is a frame around the EC2
   instance box.
 - The EKS control plane is not drawn: it runs in a VPC that AWS manages ("The EKS
   control plane" has the picture for a request that is about it).
@@ -300,6 +324,91 @@ EKS on a node group, in an application tier of 570..920
   icon.
 
 `lint.py` reports a missing level as `container-levels`.
+
+## ECS and EKS in detail
+
+For a request that gives numbers or names (the list in "ECS and EKS"). A Deployment
+runs on several nodes and a node runs Pods of several Deployments, so neither box
+is inside the other: the picture is a **grid**.
+
+    rows       the machines, solid boxes, one per zone: Node 1 (1a), Node 2 (1c)
+    columns    the Deployments or ECS services, dashed boxes across the rows
+    crossings  the Pods or tasks of that Deployment on that machine
+    Fargate    no machines, so the services are closed boxes and each task says its
+               zone: Task (1a)
+
+**Do not place these boxes by hand.** `ContainerGrid` computes all of them; you
+declare what the request gives, and the page is sized from the result:
+
+    from awsdiagram import C, ContainerGrid, Diagram
+
+    grid = ContainerGrid("eks", 540, 630)       # "eks" or "ecs"; the cluster frame's top-left corner
+    grid.node_group()                           # a frame, only when the request names a node group
+    grid.node("Node 1", "1a", "m7i.large")      # row: name, zone, instance type only if it is given
+    grid.node("Node 2", "1c", "m7i.large")
+    grid.column("frontend", 1)                  # column: name, Pods in EVERY row
+    grid.column("api", [2, 1])                  # ... or one number per row, in the order of the rows
+
+Copy the example that is nearer and change the declarations at its top:
+
+    examples/eks_nodes_and_pods.py      machines as rows: EKS nodes, and ECS on EC2 with
+                                        ContainerGrid("ecs", ..) and
+                                        grid.node("EC2 instance 1", "1a")
+    examples/ecs_fargate_services.py    ECS on Fargate: grid.zone("1a") for each zone
+                                        instead of node()
+
+How to turn the request into declarations:
+
+    names, but no number of          ONE row for all the zones, which says no number: grid.zone("1a, 1c") on
+    machines, Pods or tasks          Fargate, grid.node("Node", "1a, 1c") or ("EC2 instance", "1a, 1c") on
+                                     machines, and grid.column("web"), grid.column("api"): one icon each
+    「ノード 2 台」, 2 zones          one row per zone, Node 1 (1a) and Node 2 (1c)
+    「ノード 6 台」, 2 zones          one row per zone all the same: grid.node("Node ×3", "1a"), and the
+                                     same for 1c. The Pods of a row are those of its three nodes
+    「api は 4 Pod」                   the total, spread over the rows: grid.column("api", 2) on two rows.
+                                     3 on two rows is [2, 1]
+    「各ノードに 5 Pod」               grid.column("api", 5): up to 3 are drawn one by one, from 4 on
+                                     the grid draws one icon, Pod ×5
+    a number of nodes, none of Pods  one Pod in each row, grid.column("api"), and the hand-over says
+                                     that the request gives no number
+    two node groups                  node_group("general"), its node() and column() calls, then
+                                     node_group("gpu") and its own: they stand side by side in one
+                                     cluster, the rows of a zone level with each other
+    an Auto Scaling group (ECS)      grid.node_group(label="Auto Scaling<div>group</div>")
+    the containers of a task or Pod  grid.column("api", 1, containers=["app", "log router"]), only for
+                                     the column whose containers the request names
+    StatefulSet, DaemonSet           grid.column("agent", 1, kind="DaemonSet")
+
+**Write only what the request gives.** No instance type, no replica count, no
+container and no node group that nobody mentioned: leave the argument out.
+
+Order the columns by the calls: the one behind the load balancer first, the one that
+talks to the queue or the endpoint box last. Then most calls go to the neighbour.
+Edges attach to the COLUMNS, `dep-<name>` (EKS) or `svc-<name>` (ECS); the image
+pull and the logs are the `cluster`'s:
+
+    load balancer -> column     ALB_X = grid.above("frontend") - or ("web", "api"), then it stands between
+                                them - and points=grid.drop(ALB_X, "frontend"), (0.5, 1) -> (0.5, 0)
+    column -> next column       (1, 0.5) -> (0, 0.5), no points
+    column -> one further on    points=grid.over("api", "embedding"), (0.5, 0) -> (0.5, 0)
+    last column -> a service    (1, 0.5) -> (0, 0.5), the icon's centre at grid.cy("worker")
+    other column -> a service   points=grid.over("api", BX - 30, y): over the top and down the lane left
+                                of the endpoint box; from (0.5, 0), or (0.85, 0) with leave=0.85 when
+                                the load balancer's arrow has the top centre
+    column -> database          (0.5, 1) -> (0.5, 0) of the DB cluster frame, which stands under the column
+                                that uses it most; a second column joins 30 px above the frame
+    cluster -> ECR, logs        exit_at=grid.side(y), (0, 0.5), dashed
+
+**When it gets too wide.** On a slide 1280 px wide the 16 px labels of a 2000 px
+page are 10 px high, those of a 2400 px page under 9. When the picture is wider than
+about 2400 px - more than four columns, or two node groups with three each - make
+it smaller, in this order: Pods as one icon with ×N (declare 4 or more, or draw the
+Deployments that are alike as ONE column, `grid.column("batch ×3")`); leave out the
+services beside the VPC that the request does not name; two pictures, the simple one
+for the whole system and the grid for the cluster alone. The hand-over says which.
+
+`lint.py` reports a Pod or task that stands on no machine, a service inside one
+instance box and a service without a task as `container-levels`.
 
 ## Where the label goes
 
@@ -429,7 +538,7 @@ arrow to the VPC-endpoint group.
 ## NAT gateways
 
 Draw ONE NAT gateway icon in the public tier with the zones it stands in
-(`az="1a, 1c"`; a single one: `az="1a のみ"`) and **give it no edges at all**. It
+(`az="1a, 1c"`; a single one for all: `az="1aのみ"`) and **give it no edges at all**. It
 is there so the reader sees that egress exists; the step panel says how many there
 are (one in each zone, or one for all) and where the traffic goes. Wiring it
 costs two long runs back across the page and a third edge on the internet
@@ -448,8 +557,7 @@ VPCs on the right; the tier grid applies inside each VPC.
 - Stack the VPCs vertically, 50 px apart, with the same width and the same tier
   width (600), so that their borders and spines line up; `lint.py` allows the air
   this leaves in a tier with little in it. A VPC is its tiers, 40 px apart, plus
-  60 px above them and 30 below. Name each private tier by what it holds:
-  `label="Private subnet (load balancer)"`, `(DNS)`, `(directory)`.
+  60 px above them and 30 below.
 - Put the hub left of the VPCs at the vertical centre of the stack with
   `label_above=True`: its left face takes the Direct Connect link, its bottom
   face the VPN and its right face one bus to every attachment. A corporate
@@ -857,7 +965,7 @@ single Aurora icon says one thing twice, so that icon stands in the tier without
 a frame. `lint.py` reports `frame-restates-icon` when a frame holds exactly one
 icon and the two have the same glyph.
 
-    size            the outer frame 60 px under the tier's top (its two-line label)
+    size            the outer frame 60 px under the tier's top
                     and 30 px over its bottom; a frame inside it 60 px under its
                     top, 40 px in from its sides, 30 px over its bottom
     width           an edge that enters at the top centre passes beside the label:
@@ -880,7 +988,7 @@ Edges cross frame borders freely; what they must not cross is a label.
 
 ## Availability Zone frames, when the request asks for them
 
-Zone frames are not the default ("Subnet tiers and zones"). When the request
+Zone frames are not the default ("Subnet tiers"). When the request
 asks for them, or a diagram being revised has them, the zones become columns over
 the tiers. `SP` is the spine; everything else stays where the grid puts it:
 
@@ -891,7 +999,8 @@ the tiers. `SP` is the spine; everything else stays where the grid puts it:
 
     TOP, H                the first tier's top and the height of all the tiers
                           with their gaps. The VPC starts 60 px above the frames
-    on the spine          what spans the zones: the load balancer, `az=` as usual
+    on the spine          what spans the zones: the load balancer, its zones on a second line so
+                          that they end before the frame: "ALB<div>(2AZ)</div>", without az=
     in each column        SP - 180 and SP + 180: a copy per zone of what stands in
                           each one - the NAT gateway, the task, the node - and the
                           writer and the reader
