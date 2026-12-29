@@ -1285,7 +1285,7 @@
       "id": "ecs-on-ec2",
       "category": "ECS（EC2 起動タイプ、2 AZ）",
       "skills": ["draw"],
-      "example": null,
+      "example": "ecs_on_ec2.py",
       "query": "ECS で動く Web アプリの構成図を描いてください。Fargate ではなく EC2 起動タイプを使います。東京リージョン、2 AZ。利用者 → Route 53 → internet gateway → Application Load Balancer → ECS → Aurora（ライター／リーダー）。",
       "files": [],
       "expected_behavior": [

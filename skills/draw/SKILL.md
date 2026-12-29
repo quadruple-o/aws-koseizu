@@ -165,8 +165,8 @@ change.
   the NAT gateway; **different roles are separate icons**, each with its own zone
   (Aurora writer `az="1a"`, reader `az="1c"`).
 - **ECS and EKS show their levels**: ECS cluster > service > task; EKS cluster >
-  Node > Pod; on the EC2 launch type the service crosses the EC2 instance box. One
-  icon per role is the default.
+  Node > Pod; on the EC2 launch type the service crosses the EC2 instance box
+  (copy `ecs_on_ec2.py`). One icon per role is the default.
 - **Nodes, instances, Pods, tasks and containers are drawn one by one only when the
   request gives their number or names, names two or more services or Deployments, or
   asks for the detail.** Then the machines are rows, the services or Deployments
@@ -307,7 +307,8 @@ grid numbers:
 | `multi_account_cicd.py` | three accounts: tooling → dev / prod, cross-account IAM roles in the account's band OUTSIDE the Region box, shared ECR |
 | `agentcore_agent.py` | Bedrock AgentCore: Runtime / Gateway / Memory / Identity as plain icons, Cognito, Knowledge Bases, an in-house API in a Corporate data center box outside the AWS Cloud |
 | `eks_managed_nodes.py` | the same VPC with Amazon EKS: cluster frame > one Node box (Amazon EC2, `(2AZ)`) > Pod, no control plane (drawn only when the request is about it); the ALB, the database path and the endpoint arrow all on the cluster frame |
-| `eks_nodes_and_pods.py` | EKS in DETAIL, `ContainerGrid`: two nodes in a managed node group as rows, three Deployments as columns, their Pods where they cross, a queue in the endpoint box. Also the one to copy for ECS on EC2 and for two node groups |
+| `eks_nodes_and_pods.py` | EKS in DETAIL, `ContainerGrid`: two nodes in a managed node group as rows, three Deployments as columns, their Pods where they cross, a queue in the endpoint box. Also the one to copy for two node groups |
+| `ecs_on_ec2.py` | ECS on the EC2 LAUNCH TYPE, one icon per role, `ContainerGrid`: one `EC2 instance (2AZ)` box as a row, the service as a column across it, the task where they cross. For several instances or services add rows and columns |
 | `ecs_fargate_services.py` | ECS on Fargate in DETAIL, `ContainerGrid`: three services with their tasks, one row per zone, the two containers of a task, one ALB in front of two services |
 | `existing_overview.py` | overview of a LARGE existing environment (`inventory.py` prints `== LARGE ENVIRONMENT`): one icon per `GROUP` line with the count in the sub-label (*サービス ×6*), a second icon row in the data tier, the endpoint box that takes ONE arrow per source, the event-driven groups in a stage box outside the VPC, the `# HAND-OVER:` block |
 

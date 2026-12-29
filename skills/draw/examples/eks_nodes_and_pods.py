@@ -10,8 +10,7 @@ box and one Pod.
     of several Deployments. A Pod stands where the two cross.
   * `ContainerGrid` works out all of it from the nodes and the columns, and the
     page is sized from the grid below ("the sums"): change what is declared, not
-    a coordinate. The same file draws ECS on EC2 - `ContainerGrid("ecs", ..)`,
-    `grid.node("EC2 instance 1", "1a")`, columns `svc-<name>`.
+    a coordinate. For ECS on EC2 start from `ecs_on_ec2.py`.
   * Only what the request gives is written: the instance type, the Pods per node.
   * The columns stand in the order of the calls: the one behind the load balancer
     first, the one that talks to the queue last. A call to the next column is one

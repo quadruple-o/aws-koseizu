@@ -660,6 +660,24 @@ def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
     assert not found("spans-both", 130, w=940)                          # a frame over one subnet per zone, as asked
 
 
+def test_lint_wants_the_service_as_the_column_and_the_instance_as_the_row(tmp_path):
+    def found(name, svc, node, task):
+        d = Diagram(width=1000, height=700)
+        d.group("vpc", "VPC", 40, 40, 900, 620, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 80, 100, 820, 520, "app", az="1a, 1c")
+        d.frame("cluster", "Amazon ECS<div>cluster</div>", 120, 160, 740, 420, C.COMPUTE, gricon="ecs")
+        d.group("node", "EC2 instance", *node, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a, 1c")
+        d.frame("svc", "ECS service", *svc, C.COMPUTE, gricon="ecs_service")
+        d.icon("task", "ecs_task", "Task", *task, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "container-levels")]
+    assert not found("column", (460, 220, 180, 320), (160, 300, 660, 120), (526, 324))
+    for name, svc in (("band", (300, 330, 400, 90)), ("half-way", (460, 220, 180, 160))):
+        wrong = found(name, svc, (400, 300, 200, 220) if name == "band" else (160, 300, 660, 120), (476, 332))
+        assert any("cross the wrong way" in w and "ecs_on_ec2.py" in w for w in wrong), (name, wrong)
+
+
 def test_a_container_grid_refuses_what_it_cannot_draw():
     with pytest.raises(ValueError, match="zone.. instead of node"):
         ContainerGrid("fargate", 0, 0)

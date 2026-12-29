@@ -782,6 +782,15 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if node:
                 add("W", "container-levels", "%s stands inside the instance box %s; a service is not part of one "
                     "instance: let its frame cross the instance box, the task where they cross (ContainerGrid)" % (f, node))
+            fx0, fy0, fx1, fy1 = cells[f]["box"]
+            for g in groups:
+                nx0, ny0, nx1, ny1 = cells[g]["box"]
+                if (gric_of(cells[g]) == NODE and min(fx1, nx1) - max(fx0, nx0) > 1 and min(fy1, ny1) - max(fy0, ny0) > 1
+                        and not inside(cells[f]["box"], cells[g]["box"])
+                        and not (nx0 < fx0 and fx1 < nx1 and fy0 < ny0 and ny1 < fy1)):
+                    add("W", "container-levels", "%s and %s cross the wrong way: the instance is the ROW, the service the "
+                        "COLUMN that comes out above and below it. ContainerGrid draws both - copy "
+                        "examples/ecs_on_ec2.py" % (f, g))
         if gric_of(cells[f]) not in ("ecs", "eks"):
             continue
         held = [x for x in groups + icons if x != f and inside(cells[x]["box"], cells[f]["box"])]

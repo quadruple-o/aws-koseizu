@@ -302,16 +302,13 @@ EKS on a node group, in an application tier of 570..920
     d.icon("ic-pod", "container_1", "Pod<div><i>Web アプリ</i></div>", SP - 24, 750, C.COMPUTE)
 
 ECS on EC2: a service is not part of one instance, so its frame is not inside the
-instance box: it **crosses** it. Copy `examples/eks_nodes_and_pods.py`, which sizes
-the page from the grid, and declare one row for the instances of all the zones and
-one service:
+instance box: it **crosses** it. **Copy `examples/ecs_on_ec2.py`**, not the Fargate
+example: `ContainerGrid` places the boxes from one row, the instances of all the
+zones, and one column, the service. Do not place them by hand.
 
     grid = ContainerGrid("ecs", 540, 630)
     grid.node("EC2 instance", "1a, 1c")         # one box for all: EC2 instance (2AZ)
     grid.column("web")                          # the service, "svc-web" for the edges; no each=, one task icon
-    ALB_X, DB_X = grid.above("web"), grid.below("web", 440)
-    # As on Fargate, the one arrow to the endpoint box leaves the service and ends on the box, centred on grid.cy("web").
-    d.edge("e7", "svc-web", "grp-vpce", (1, 0.5), (0, 0.5), dashed=1)
 
 - EKS on Fargate has no node: the Pod stands in the cluster frame with
   `Pod<div><i>AWS Fargate</i></div>` and its own `az=`.
@@ -326,7 +323,8 @@ one service:
 - Outside a VPC, where ECS or EKS is only a step in a chain, it is one ordinary
   icon.
 
-`lint.py` reports a missing level as `container-levels`.
+`lint.py` reports a missing level, and a service that crosses the instance box the
+wrong way, as `container-levels`.
 
 ## ECS and EKS in detail
 
@@ -354,9 +352,9 @@ declare what the request gives, and the page is sized from the result:
 
 Copy the example that is nearer and change the declarations at its top:
 
-    examples/eks_nodes_and_pods.py      machines as rows: EKS nodes, and ECS on EC2 with
-                                        ContainerGrid("ecs", ..) and
-                                        grid.node("EC2 instance 1", "1a")
+    examples/eks_nodes_and_pods.py      machines as rows, several columns: EKS nodes
+    examples/ecs_on_ec2.py              the same for ECS on EC2: grid.node("EC2 instance 1", "1a")
+                                        for each instance, a grid.column(..) for each service
     examples/ecs_fargate_services.py    ECS on Fargate: grid.zone("1a") for each zone
                                         instead of node()
 

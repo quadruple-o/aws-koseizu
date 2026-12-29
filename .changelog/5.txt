@@ -15,7 +15,7 @@ Amazon ECS をクラスター > サービス > タスク、Amazon EKS をクラ�
 ```
 
 ```release-note:feature
-ノード、Pod、ECS のサービスやタスク、コンテナの数や名前を依頼に書くと、1 つずつ描きます。ノードは AZ ごとの行、Deployment と ECS サービスはノードをまたぐ列です。書かなければ 1 役割 1 アイコンの図です。例を 2 つ足しました（`eks_nodes_and_pods.py`、`ecs_fargate_services.py`）。
+ノード、Pod、ECS のサービスやタスク、コンテナの数や名前を依頼に書くと、1 つずつ描きます。ノードは AZ ごとの行、Deployment と ECS サービスはノードをまたぐ列です。書かなければ 1 役割 1 アイコンの図です。例を 3 つ足しました（`eks_nodes_and_pods.py`、`ecs_fargate_services.py`、`ecs_on_ec2.py`）。
 ```
 
 ```release-note:feature
