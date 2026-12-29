@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import pytest
 from PIL import Image
 
 from test_plugin import EVALS, EXAMPLES, ROOT, SKILL
@@ -27,7 +28,10 @@ def _asks(query: str) -> bool:
     return "タイトル" in query and "説明パネル" in query
 
 
-def test_each_picture_has_the_form_its_request_asks_for(tmp_path, monkeypatch):
+@pytest.mark.parametrize("callers", ["0", "1"])
+def test_each_picture_has_the_form_its_request_asks_for(callers, tmp_path, monkeypatch):
+    # Whatever the caller has set (test_plugin sets 0 for this whole process) must not decide for the tool.
+    monkeypatch.setenv("AWSDIAGRAM_PLAIN", callers)
     built, stored, real_run = {}, {}, subprocess.run
 
     def build(cmd, **kw):

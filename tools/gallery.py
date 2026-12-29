@@ -3,8 +3,9 @@
     python tools/gallery.py                                         # the shipped examples -> docs/gallery/
 
 Nothing here is drawn by hand: an example's picture is its generator built
-with scripts/build.py. Pictures are stored at half size as plain PNGs (about a
-quarter of the bytes: the plugin is installed by cloning this repository).
+with scripts/build.py. Pictures are stored reduced, as plain PNGs without the
+diagram inside, to keep the bytes down: the plugin is installed by cloning this
+repository.
 
 docs/gallery.md is written from skills/draw/evals/evals.json: each example
 with the request that it answers, in the form the request asks for. The
@@ -81,7 +82,7 @@ def examples() -> list[tuple[dict, Path]]:
 def page(done: list[tuple[dict, Path]]) -> None:
     lines = ["# 作例", "",
              "同梱の例（`skills/draw/examples/`）の図です。それぞれ、上の依頼文に対する答えとして描いたもので、",
-             "生成スクリプトから `python tools/gallery.py` で作り直しています。画像は半分の大きさに縮めてあります。",
+             "生成スクリプトから `python tools/gallery.py` で作り直しています。画像は縮めてあります。",
              "編集できる `.drawio.png` は、例のスクリプトを `skills/draw/scripts/build.py` に渡すと得られます。",
              "スクリプトの既定は図だけ（`plain=True`）なので、タイトルと説明パネルも付けるときは `plain=False` に変えてから渡します。", "",
              "2 リージョンの EC サイトを 1 枚に作り込んだ例は [showcase/global_commerce.drawio.png](showcase/global_commerce.drawio.png)",
