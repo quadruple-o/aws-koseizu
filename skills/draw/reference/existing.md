@@ -190,7 +190,7 @@ write it**, as a comment block:
 # not drawn - dead-letter queues x5: ...
 ```
 
-`build.py` prints that block back at the end of every clean build. Every line
+`build.py` prints that block back at the end of every build. Every line
 of it goes into the hand-over (the names unchanged, the rest in the language
 of the request), with the edges you left out and the sentence that a part
 can be drawn in detail on request

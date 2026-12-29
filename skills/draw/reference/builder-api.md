@@ -241,8 +241,9 @@ d.asked(check, words)      # d.asked("subnet-cidr", "サブネットに CIDR も
 Declares a lint check that the request itself goes against, with the user's words;
 its W becomes an I. One call per check, before `d.save()`. Only checks that are a
 question of style are accepted (`ASKABLE` in `scripts/lint.py`); the file keeps the
-names of the checks, the words stay in the generator. When to use it: SKILL.md →
-"The request wins".
+names of the checks, the words stay in the generator. The build prints a `NOTE:` for a
+declared check that matches nothing in the drawing: delete that line. When to use it:
+SKILL.md → "The request wins".
 
 ## Warnings and errors the builder raises
 
@@ -250,7 +251,7 @@ names of the checks, the words stay in the generator. When to use it: SKILL.md �
 | --- | --- | --- |
 | `Unknown aws4 stencils (they would render blank)` on `save()` | a stencil name is not in the registry | `scripts/probe.py --grep <word>` for the real name |
 | `duplicate cell id` | an id reused | rename; ids must be unique across every call |
-| `asked: ... ` | the check is not a question of style (an E, or lines, labels and icons that run into each other), or the user's words are missing | fix the drawing, or quote the request |
+| `asked: ... ` | the check is not a question of style (an E, things that touch, overlap or do not fit their place, or text that passes the page off as an AWS publication), or the user's words are missing | fix the drawing, or quote the request |
 | `subnet <id>: tier must be one of ...` | unknown tier | `public`, `app`, `data` or `private` |
 | `edge <id>: no vertex <ref> placed yet` | typo, or the vertex is emitted after the edge | fix the id or the order |
 | `WARNING: <id> ... is outside the <w>x<h> canvas` | a cell leaves the page; the render would shrink | enlarge the canvas or move the cell |
@@ -264,7 +265,7 @@ names of the checks, the words stay in the generator. When to use it: SKILL.md �
 | Script | Run | Does |
 | --- | --- | --- |
 | `probe.py` | `probe.py --grep gateway` / `probe.py name1 name2 -o sheet.png` | lists matching stencil names; renders each name as line art, filled square and group icon so the choice is made by looking |
-| `build.py` | `build.py <name>.py [-o out.drawio.png] [--lint-only]` | the whole pipeline: run the generator into a temporary `.drawio`, lint it, render it and pack the XML into `<name>.drawio.png`. The generator runs with this skill's builder already imported, so it needs no `sys.path` line; a `NOTE:` names one that points elsewhere. An E stops it before Chrome runs; a W left over makes the last line `NOT CLEAN`, with the `d.asked(..)` line to add if the request asked for it. This is the only command a normal diagram needs |
+| `build.py` | `build.py <name>.py [-o out.drawio.png] [--lint-only]` | the whole pipeline: run the generator into a temporary `.drawio`, lint it, render it and pack the XML into `<name>.drawio.png`. The generator runs with this skill's builder already imported, so it needs no `sys.path` line; a `NOTE:` names one that points elsewhere, or a `d.asked(..)` that matches nothing. An E stops it before Chrome runs. Then come the reminders for the hand-over, and with a W left over, last of all, `NOT CLEAN` followed by the `d.asked(..)` lines to add if the request asked for it. This is the only command a normal diagram needs |
 | `lint.py` | `lint.py diagram.drawio.png` | E: document structure, duplicate ids, dangling edges, unknown stencils, cells or waypoints off the page. W: an arrowhead off a face centre, overlapping labels/icons/badges, edges through labels or icons or through the face a label sits on, badges within 10 px of a line or of a label, text past its box, labels across a border, a non-panel cell in the panel, fonts under 10 px, a subnet without a fill, a CIDR in its label, one tier drawn as two boxes, an Availability Zone frame, an icon in a tier that does not say its zones, the same icon twice for two zones, ECS or EKS without its levels, a frame that only restates the one icon in it, a load balancer outside the subnets, more than 60 px of empty page beyond the drawing, a boundary more than 60 px (top: 100 px) from what it holds, two unrelated edges drawn on top of each other, two edges side by side under 8 px apart. I: two edges under 20 px apart over a long run, exits off a face centre, edges within 20 px of a parallel border, twin icons outside a VPC, a W the generator declares with `asked()`, two edges leaving one point, a label crossing the border its node straddles, empty page under the drawing that the panel needs. The docstring of `lint.py` lists every check. Widths are estimates; confirm on the render |
 | `render.py` | `render.py diagram.drawio.png -o out.png [--crop x0,y0,x1,y1 --zoom 3] [--quantize] [--no-cache] [--time-budget ms]` | headless-Chrome PNG of exactly the canvas at 2x; `--zoom` multiplies on top of that 2x (an integer); caches the viewer in `~/.cache/awsdiagram` on first use |
 | `drawio_png.py` | `drawio_png.py --verify out.drawio.png` / `--extract out.drawio.png [diagram.drawio]` / `drawio_png.py diagram.drawio render.png out.drawio.png` | `--verify` reads the embedded diagram back, `--extract` writes its XML (to stdout without a second argument), the three-argument form embeds a diagram in a PNG made some other way. `build.py` does the embedding itself |

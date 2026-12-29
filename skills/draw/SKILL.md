@@ -59,7 +59,9 @@ d.asked("subnet-cidr", "サブネットに CIDR も書いてください")
 ```
 
 `reference/layout.md` → "When the request asks for something else" has the common wishes and how each is drawn. A W the
-request does not ask for is a slip of yours: fix the drawing, never declare it.
+request does not ask for is a slip of yours: fix the drawing, never declare it. Two things stay out even when asked for,
+and the hand-over says so: secrets, and text that passes the page off as an AWS publication (`reference/style.md` →
+"Branding").
 
 ## Requirements
 
@@ -184,8 +186,10 @@ An older generator may put a versioned plugin path on `sys.path`
 `build.py` builds with its own builder anyway and prints a NOTE naming that
 line. Delete the line. **Change what the request asks for and leave the rest of
 the picture as it is**: a diagram with Availability Zone frames, redundancy boxes
-or ECS as one icon was drawn in an earlier style, and it keeps them (declare them:
-`d.asked("az-frame", "既存の図のまま")`) unless the request asks for the current one.
+or ECS as one icon was drawn in an earlier style, and it keeps them (declare each
+check the build then names: `d.asked("az-frame", "既存の図のまま")`) unless the
+request asks for the current one. A `d.asked(..)` line whose reason the change takes
+away goes too: a NOTE from the build names each one that matches nothing any more.
 No generator? Rebuild one from the extracted XML (every cell is a direct child
 of the layer with absolute geometry, so it maps one-to-one onto builder
 calls), confirm the render matches, then make the change.
@@ -355,14 +359,16 @@ the right picture:
 - **W** - the drawing is not what this skill draws. Ask one question about each:
   *do the request's own words ask for this?* **No**: change the generator and
   rebuild. **Yes**: keep it and add the `d.asked("<check>", "<the user's words>")`
-  line the build prints; the W becomes an I. A W about lines, labels or icons that
-  run into each other cannot be asked for: move things until the wish fits.
+  line the build prints; the W becomes an I. If it prints no such line, the W cannot be
+  asked for: things touch, overlap or do not fit their place, so move them until the
+  wish fits (or it is `aws-publication`: take the text out).
 - **I** - for review (an `icon-unwired` I is a question: should this icon have an
   edge? - see "Defaults").
 
 A build with a W left ends with `NOT CLEAN`: rebuild until that line is gone. If one
 W survives three rebuilds, hand the diagram over all the same and name what is
-left and why. A `NOTE:` line names a `sys.path` line in the generator to delete.
+left and why. A `NOTE:` line names a line in the generator to delete: a `sys.path`
+line, or a `d.asked(..)` that matches nothing.
 `--lint-only` skips the render while you are still moving boxes around.
 
 ### 6. Inspect — loop until clean
@@ -437,7 +443,7 @@ explanation panel can be added to the picture on request
 request gets a Japanese hand-over from its first line to its last, whatever
 language the tool output, this skill and your own notes are in. A Japanese
 hand-over begins 「図を描きました。」 (a revision: 「図を直しました。」) - `build.py`
-prints that sentence and the closing line at the end of a clean build; write
+prints that sentence and the closing line at the end of a build; write
 the rest between them. This holds for the smallest revision too. Before you
 send it, read its first sentence: if the request was Japanese and that
 sentence is English, rewrite the hand-over. Give both files as
@@ -485,9 +491,9 @@ request says nothing else ("The request wins"):
   drawing.** Label accounts and roles by what they are for (Production account) and
   leave account IDs, ARNs and personal names out - they are drawn only when the
   request explicitly asks for them on the page, exactly as it writes them. Lint
-  finds a 12-digit ID or an ARN (W `account-id`) and AWS branding or a disclaimer in
-  its place (W `branding`); it cannot find a name. The drawing is the last thing on
-  the page: no footer line. Secrets are never drawn, whoever asks.
+  finds a 12-digit ID or an ARN (W `account-id`), the AWS logo, a copyright line or a
+  disclaimer (W `branding`); it cannot find a name. The drawing is the last thing on
+  the page: no footer line, unless the request asks for one.
 
 ## Files
 

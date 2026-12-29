@@ -78,13 +78,22 @@ user's own words; the W becomes an I and the build is clean:
                               asked("container-levels", ..)
     account IDs               in the account box's label, exactly as the
                               request gives them; asked("account-id", ..)
+    a step panel, but no      steps() and no badge() in the drawing;
+    numbers in the drawing    asked("step-without-badge", ..)
+    an arrow each for the     (1, 0.25) -> (0, 0.25) there and, dashed,
+    request and the response  (0, 0.75) -> (1, 0.75) back;
+                              asked("arrowhead-off-centre", ..)
+    the AWS logo on the       gricon="group_aws_cloud_alt" on the AWS Cloud box;
+    AWS Cloud box             asked("branding", ..)
     a page or box size, more
     space between things      asked("page-margin", ..), asked("loose-box", ..)
 
 `asked()` takes only checks that are a question of style, and the build prints
 the line to add. A W the request does not ask for is a slip in the drawing: fix
-it. An E, and a W about lines, labels and icons that run into each other, is
-fixed whatever the request says - move things until the wish fits.
+it. An E, and a W about things that touch, overlap or do not fit their place, is
+fixed whatever the request says - move things until the wish fits. Text that
+passes the page off as an AWS publication stays out (`reference/style.md` ->
+"Branding").
 
 ## Margins: the page hugs the drawing
 
@@ -228,15 +237,21 @@ into the application.
 
 ## ECS and EKS
 
-A container workload shows its **levels**, one box inside the other, the way the
-diagrams AWS publishes do. Requests, the path to the database and the arrow to
-the endpoint box attach to ONE of the boxes, never to the task or the Pod:
+A container workload shows its **levels**, one box inside the other. Requests, the
+path to the database and the arrow to the endpoint box attach to ONE of the boxes,
+never to the task or the Pod:
 
     ECS on Fargate   Amazon ECS cluster > Amazon ECS service > Task
     ECS on EC2       Amazon ECS cluster > EC2 instance > Amazon ECS service > Task
     EKS              Amazon EKS cluster > Node > Pod
 
     edges attach to  the ECS SERVICE frame; the EKS CLUSTER frame
+
+The AWS diagrams these follow show a service as a box around its tasks, and a
+cluster as a box around the EC2 instances that hold the tasks or Pods. None of
+them puts a service box inside an instance box: on EC2 that order is this
+skill's, chosen because an instance belongs to the cluster and not to one
+service, and because it reads like Node > Pod.
 
 ECS on Fargate, in an application tier of 570..940 with the spine at `SP`
 (`examples/multi_az_alb_ecs_aurora.py`):
@@ -246,13 +261,18 @@ ECS on Fargate, in an application tier of 570..940 with the spine at `SP`
     d.icon("ic-task", "ecs_task", "Task<div><i>AWS Fargate</i></div>", SP - 24, 750, C.COMPUTE, az="1a, 1c")
 
 ECS on EC2: the instance the tasks run on is a solid box between the cluster and
-the service, and it carries the zones. The tier grows by 90 px:
+the service, and it carries the zones. The tier grows by 60 px, to 570..1000:
 
     d.frame("ecs-cluster", "Amazon ECS<div>cluster</div>", SP - 240, 630, 480, 340, C.COMPUTE, gricon="ecs")
     d.group("ecs-ec2", "EC2 instance", SP - 200, 690, 400, 250, C.COMPUTE,
             gricon="group_ec2_instance_contents", az="1a, 1c")
     d.frame("ecs-service", "Amazon ECS<div>service</div>", SP - 160, 750, 320, 160, C.COMPUTE, gricon="ecs_service")
     d.icon("ic-task", "ecs_task", "Task", SP - 24, 810, C.COMPUTE)
+
+One box stands for the instances of every zone, so it can look as if the service
+lived in one instance. The step about the service - in the hand-over when the
+picture has no panel - therefore says that the service spreads its tasks over the
+instances in the zones: 「サービスはタスクを 1a と 1c の EC2 インスタンスに分散して配置する」.
 
 EKS on a node group, in an application tier of 570..920
 (`examples/eks_managed_nodes.py`):
@@ -770,7 +790,7 @@ names it. Add it to the picture in "ECS and EKS" and change nothing else:
                     AWS manages
 
 The cluster frame still carries every workload edge, and an `eks` service icon
-never goes inside the VPC.
+does not go inside the VPC unless the request asks for EKS as one icon.
 
 ## Adding a node to a tier
 

@@ -39,13 +39,13 @@ those, match it deliberately; do not mix the two.
 | Service icons | Filled colour square with the product glyph, label centred underneath in dark text, optional italic sub-label. No rounded container, no category word. Line art only where the package has no service icon (`reference/icons.md`) |
 | Boundaries | Thin coloured border, group icon in the top-left corner, label in dark text beside it — never in the border colour. Region dashed; VPC and subnets solid. No fill, with one exception: public and private subnets are tinted, so the tiers read at a glance (`subnet()`) — the one place this skill follows the older AWS look, which lightly fills its subnets |
 | Availability Zones | No frame: each tier and each icon in it names its zones on the last line of its label (`1a, 1c`), `az=`. The PDFs draw a teal dashed box per zone and repeat the icons in each; this skill does that (`az()`) only when the request asks for it |
-| Frames | Dashed box in the service's colour, the service's own glyph as line art in the corner, label top-left in dark text; for a real AWS resource that holds others — `frame()`: an ECS cluster and the service in it, an EKS cluster, an Aurora DB cluster with its writer and reader, an Auto Scaling group. An EC2 instance that holds tasks or Pods is a solid box with its group icon. The container diagrams AWS publishes nest cluster, service or instance, and task or Pod the same way. Never a frame that only repeats the name of the one icon in it |
+| Frames | Dashed box in the service's colour, the service's own glyph as line art in the corner, label top-left in dark text; for a real AWS resource that holds others — `frame()`: an ECS cluster and the service in it, an EKS cluster, an Aurora DB cluster with its writer and reader, an Auto Scaling group. An EC2 instance that holds tasks or Pods is a solid box with its group icon (`reference/layout.md` → "ECS and EKS" says which of this the AWS diagrams show). Never a frame that only repeats the name of the one icon in it |
 | Stage boxes | Thin dashed grey box, no group icon, label centred at the top — `stage()` |
 | Step badges | Black filled circles with white bold numerals, about three quarters of the icon side, the same size in the diagram and in the panel. The PDFs let them straddle a boundary border; this skill keeps them off border lines, which they would paint over (`reference/layout.md` → "Step badges") |
 | Step panel | Full-height light grey column on the right, 21–27 % of the page width. Black badges, prose, service names in bold, no per-step heading |
 | Title | Large bold title, regular subtitle, then a grey rule between the title block and the diagram |
 | Edges | Thin dark lines, straight and right-angled, small solid arrowheads |
-| AWS Cloud group icon | Most PDFs use the logo form (`group_aws_cloud_alt`); this skill uses the cloud form (`group_aws_cloud`) — see "Branding" |
+| AWS Cloud group icon | Most PDFs use the logo form (`group_aws_cloud_alt`); this skill uses the cloud form (`group_aws_cloud`) unless the request asks for the logo — see "Branding" |
 | Shadows, gradients | None |
 
 ## Exact values
@@ -177,18 +177,14 @@ double-wrapped.
 
 ## Branding
 
-Do not reproduce the AWS logo, the "AWS Reference Architecture" wordmark, the
-"Reviewed for technical accuracy <date>" line or the Amazon copyright notice:
-they make the file read as an official AWS publication. Match the layout,
-colours and typography, and put nothing under the drawing: no footer, and no
-「AWS の公式発行物ではない」 disclaimer either — the missing branding says it,
-and the page ends 30 px under the lowest box (`reference/layout.md` →
-"Margins"). The AWS Cloud group icon is used in its cloud form for the same
-reason; the logo form (`group_aws_cloud_alt`) is what most official PDFs use.
-`lint.py` reports each of these as W `branding`. The user's own copyright line,
-disclaimer or footer is drawn when the request asks for it
-(`d.asked("branding", ..)`); AWS's logo, review line and copyright notice are
-not, because the page would claim to come from AWS.
+Match the layout, colours and typography of the PDFs, not the marks that make a
+page an AWS publication:
+
+| On the page | Default | When the request asks for it |
+| --- | --- | --- |
+| The "AWS Reference Architecture" wordmark, the "Reviewed for technical accuracy <date>" line, Amazon's copyright notice | left out | **still left out**: the page would claim to be an AWS publication. The hand-over says so. W `aws-publication`, which `d.asked()` does not take |
+| The AWS logo form of the AWS Cloud group icon (`group_aws_cloud_alt`, what most official PDFs use) | the cloud form, `group_aws_cloud` | drawn: `d.asked("branding", ..)` |
+| The user's own copyright line, a disclaimer (「AWS の公式発行物ではない」), a footer | left out: the missing branding says it, and the page ends 30 px under the lowest box (`reference/layout.md` → "Margins") | drawn: `d.asked("branding", ..)` when lint reports it |
 
 ## What not to do
 
