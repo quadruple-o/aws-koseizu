@@ -3,11 +3,11 @@
 ```
 
 ```release-note:breaking-change
-マルチ AZ の図から AZ の枠と「マルチ AZ 冗長化」の枠を無くしました。サブネットは階層ごとに 1 つの箱のまま、ラベルに AZ（`1a, 1c`）を書きます。階層の中のアイコンも AZ を名乗るので、3 AZ・2 AZ・1 AZ のものを見分けられます。同じ役割のもの（ロードバランサー、NAT gateway、タスク）はアイコン 1 つ、役割の違うもの（Aurora のライターとリーダー）は別々のアイコンです。
+マルチ AZ の図から AZ の枠と「マルチ AZ 冗長化」の枠を無くしました。サブネットは階層ごとに 1 つの箱のまま、ラベルは `Private subnet (1a, 1c)` のように AZ の名前だけを添え、「application」「data」は付けません。アイコンは動いている AZ の数（`ALB (2AZ)`）、Aurora のライターのような一員は自分の AZ（`(1a)`）、1 つの AZ だけのサービスは `(1aのみ)` と書きます。同じ役割のもの（ロードバランサー、NAT gateway、タスク）はアイコン 1 つ、役割の違うもの（Aurora のライターとリーダー）は別々のアイコンです。
 ```
 
 ```release-note:breaking-change
-Amazon ECS をクラスター > サービス > タスク（EC2 起動タイプではクラスター > EC2 インスタンス > サービス > タスク）、Amazon EKS をクラスター > ノード > Pod の入れ子で描きます。
+Amazon ECS をクラスター > サービス > タスク、Amazon EKS をクラスター > ノード > Pod の入れ子で描きます。EC2 起動タイプの ECS では、サービスの枠が EC2 インスタンスの箱をまたぎます。
 ```
 
 ```release-note:breaking-change
@@ -15,5 +15,13 @@ Amazon ECS をクラスター > サービス > タスク（EC2 起動タイプ�
 ```
 
 ```release-note:feature
-`subnet()`、`service()`、`icon()`、`group()`、`frame()` に `az=` を足しました。ラベルの最後の行に AZ を書きます。
+ノード、Pod、ECS のサービスやタスク、コンテナの数や名前を依頼に書くと、1 つずつ描きます。ノードは AZ ごとの行、Deployment と ECS サービスはノードをまたぐ列です。書かなければ 1 役割 1 アイコンの図です。例を 2 つ足しました（`eks_nodes_and_pods.py`、`ecs_fargate_services.py`）。
+```
+
+```release-note:feature
+ビルダーに `ContainerGrid` を足しました。ノードと Deployment（ECS サービス）を宣言すると、すべての箱の位置を計算します。
+```
+
+```release-note:feature
+`subnet()`、`service()`、`icon()`、`group()`、`frame()` に `az=` を足しました。`az="1a, 1c"` と渡すと、サブネットには `(1a, 1c)`、ほかには `(2AZ)` と書きます。
 ```

@@ -409,7 +409,7 @@ def test_multi_az_box_is_told_apart_from_a_stage_box(tmp_path):
 
 
 def test_lint_subnet_rules(tmp_path):
-    """layout.md "Subnet tiers and zones": one filled box per tier for the whole VPC, with its zones."""
+    """layout.md "Subnet tiers": one filled box per tier for the whole VPC, with its zones."""
     d = Diagram(width=1400, height=900)
     d.group("vpc", "VPC<div>10.0.0.0/16</div>", 40, 40, 1300, 800, C.VPC, gricon="group_vpc2")
     # a CIDR in the label, no fill and no zones
@@ -492,7 +492,7 @@ def test_lint_wants_one_icon_per_role(tmp_path):
 
 
 def test_lint_wants_the_levels_of_ecs_and_eks(tmp_path):
-    """layout.md "ECS and EKS": cluster > service > task, cluster > EC2 instance > service > task, cluster > Node > Pod."""
+    """layout.md "ECS and EKS": cluster > service > task, on EC2 the service across the instance box, cluster > Node > Pod."""
     def found(name, icons):
         out = tmp_path / (name + ".drawio")
         _tier(icons).save(out)
