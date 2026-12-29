@@ -183,8 +183,8 @@ def test_every_W_can_be_asked_for_or_is_about_things_in_each_others_way():
     reported = set(re.findall(r'add\("W", "([a-z-]+)"', (SCRIPTS / "lint.py").read_text(encoding="utf-8")))
     not_askable = {"structure", "aws-publication", "overlap", "edge-crosses-label", "edge-crosses-icon",
                    "edge-through-label-face", "edge-overlap", "edge-parallel-close", "badge-near-edge",
-                   "badge-near-label", "label-crosses-border", "label-out-of-page", "text-overflow",
-                   "panel-intrusion"}
+                   "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page",
+                   "text-overflow", "panel-intrusion"}
     assert not lintmod.ASKABLE & not_askable
     assert reported - lintmod.ASKABLE <= not_askable, reported - lintmod.ASKABLE - not_askable
 
