@@ -6,8 +6,9 @@ in AgentCore Memory, retrieves documents through Bedrock Knowledge Bases
 which fetches outbound credentials from AgentCore Identity. Tools are a Lambda
 function over DynamoDB and an in-house API; traces go to CloudWatch. The
 in-house API is not on AWS, so it stands in a Corporate data center box OUTSIDE
-the AWS Cloud box and the edge to it crosses the Cloud border (SKILL.md hard
-rules: what the request does not place on AWS is drawn outside it).
+the AWS Cloud box and the edge to it crosses the Cloud border (reference/layout.md
+-> "Services outside the VPC": what the request does not place on AWS is drawn
+outside it).
 
 Copy this file for any AgentCore / agent design. The parts worth reusing: each
 AgentCore capability is an ordinary service icon - the one `bedrock_agentcore`
@@ -253,6 +254,6 @@ end = d.steps([
 ], y0=36, spacing=100)
 
 d.note("破線は認可情報の取得とトレースの送信、実線はリクエストとデータの流れ。", end + 4)
-# No footer: the page ends 30 px under the AWS Cloud box (SKILL.md hard rules).
+# No footer: the page ends 30 px under the AWS Cloud box (layout.md -> "Margins").
 
 d.save()   # to the path scripts/build.py passes; run on its own it writes nothing
