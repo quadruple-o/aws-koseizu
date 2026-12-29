@@ -95,12 +95,64 @@ def test_edge_needs_both_vertices_placed():
         d.edge("e", "x", "y", (1, 0.5), (0, 0.5))
 
 
-def test_subnet_refuses_a_cidr_and_an_unknown_tier():
+def test_subnet_draws_the_label_it_is_given_and_refuses_an_unknown_tier():
+    """A CIDR in the label is the user's to ask for: lint asks, the builder draws."""
     d = Diagram(width=600, height=400)
-    with pytest.raises(ValueError, match="CIDR"):
-        d.subnet("s1", 20, 20, 300, 200, "public", label="Public subnet 10.0.1.0/24")
+    d.subnet("s1", 20, 20, 300, 200, "public", label="Public subnet<div>10.0.1.0/24</div>", az="1a")
     with pytest.raises(ValueError, match="tier must be"):
         d.subnet("s2", 20, 20, 300, 200, "dmz")
+
+
+def test_zones_are_the_last_line_of_a_label(tmp_path):
+    d = Diagram(width=900, height=700)
+    d.subnet("sn", 20, 20, 800, 600, "app", az="1a, 1c, 1d")
+    d.group("node", "EC2 instance", 60, 100, 300, 200, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a, 1c")
+    d.frame("db", "Aurora<div>DB cluster</div>", 400, 100, 300, 200, C.DATABASE, gricon="aurora", az="1a, 1c")
+    d.service("w", "aurora", "Amazon Aurora<div><i>ライター</i></div>", 500, 180, C.DATABASE, az="1a")
+    d.icon("t", "ecs_task", "Task", 150, 180, C.COMPUTE, az="1a のみ")
+    out = tmp_path / "zones.drawio"
+    d.save(out)
+    cells, page = check_case.load(out)
+    last = {c.id: re.sub(r"</[a-z]+>", "", c.value).split("<div>")[-1].strip() for c in cells if c.box}
+    assert last["sn"] == "1a, 1c, 1d" and last["node"] == last["db"] == "1a, 1c" and last["w"] == "1a"
+    assert "1a のみ" in last["t"]
+    ok = lambda a: check_case.check(a, cells, page, out, tmp_path)[0]  # noqa: E731
+    assert ok({"label_of": "aurora", "form": "service", "matches": "1a(?!,)"})
+    assert not ok({"label_of": "aurora", "matches": "1a(?!,)"})                       # the frame says 1a, 1c
+    assert ok({"label_of": "aurora", "matches": "1a(?!,)", "min": 1, "max": 1})
+    assert not ok({"label_of": "rds", "matches": "1a"})                               # nothing drawn: not a pass
+
+
+def test_asked_takes_a_question_of_style_and_the_users_words(tmp_path):
+    """d.asked() is how a request beats a default: its W becomes an I. A defect cannot be asked for."""
+    d = Diagram(width=600, height=400)
+    with pytest.raises(ValueError, match="not a question of style"):
+        d.asked("edge-crosses-label", "線が重なってもよい")
+    with pytest.raises(ValueError, match="quote the words"):
+        d.asked("subnet-cidr", " ")
+    for check in lintmod.ASKABLE:
+        assert '"%s"' % check in (SCRIPTS / "lint.py").read_text(encoding="utf-8").split("ASKABLE = ")[1].split("}", 1)[1], \
+            "ASKABLE names %s, which no rule reports" % check
+
+    def build(name, *asked):
+        d = Diagram(width=900, height=500)
+        d.group("vpc", "VPC", 40, 40, 700, 300, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 80, 100, 620, 200, "app", label="Private subnet<div>10.0.1.0/24</div>", az="1a, 1c")
+        for check in asked:
+            d.asked(check, "サブネットに CIDR も書いて（社外秘の理由）")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return out
+    plain, wished = build("not-asked"), build("asked", "subnet-cidr")
+    assert _findings(plain, "W", "subnet-cidr") and not _findings(wished, "W", "subnet-cidr")
+    assert "asked for by the user" in _findings(wished, "I", "subnet-cidr")[0][2]
+    assert "社外秘" not in wished.read_text(encoding="utf-8")          # the words stay in the generator
+    # check_case lets a case say which checks its request asks for; any other one is a waived W
+    cells, page = check_case.load(wished)
+    msg = check_case.check({"lint": "clean"}, cells, page, wished, None)[1]
+    assert "declared as asked for, but the request does not: subnet-cidr" in msg
+    msg = check_case.check({"lint": "clean", "asked": ["subnet-cidr"]}, cells, page, wished, None)[1]
+    assert "declared as asked for" not in msg
 
 
 def test_est_lines_counts_a_div_as_a_line_break():
@@ -231,9 +283,9 @@ def test_lint_reports_twin_icons_and_a_shared_exit_as_information(tmp_path):
     d.edge("e2", "src", "t2", (1, 0.5), (0, 0.5), points=[(300, 324), (300, 404)])
     out = tmp_path / "twins.drawio"
     d.save(out)
-    assert _findings(out, "I", "icon-twin-labels")
+    assert _findings(out, "I", "zone-twins")
     assert _findings(out, "I", "edge-shared-exit")
-    assert not _findings(out, "W", "icon-twin-labels") and not _findings(out, "W", "edge-shared-exit")
+    assert not _findings(out, "W", "zone-twins") and not _findings(out, "W", "edge-shared-exit")
 
 
 # ------------------------------------------------------------------ drawio_png
@@ -299,24 +351,104 @@ def test_multi_az_box_is_told_apart_from_a_stage_box(tmp_path):
 
 
 def test_lint_subnet_rules(tmp_path):
-    """layout.md "Subnet tiers": one filled box per tier for the whole VPC, labelled by the tier."""
+    """layout.md "Subnet tiers and zones": one filled box per tier for the whole VPC, with its zones."""
     d = Diagram(width=1400, height=900)
     d.group("vpc", "VPC<div>10.0.0.0/16</div>", 40, 40, 1300, 800, C.VPC, gricon="group_vpc2")
-    # a CIDR in the label and no fill: group() lets both through, subnet() would not
+    # a CIDR in the label, no fill and no zones
     d.group("sn-cidr", "Public subnet<div>10.0.1.0/24</div>", 140, 200, 1080, 150, C.PUBLIC_SUBNET,
             gricon="group_security_group")
-    # one box per zone: the same label twice in one VPC, each inside a single AZ box
-    d.subnet("sn-a", 140, 400, 420, 150, "app")
-    d.subnet("sn-c", 800, 400, 420, 150, "app")
-    d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", 100, 120, 500, 680)
-    d.az("az-c", "Availability Zone<div>ap-northeast-1c</div>", 760, 120, 500, 680)
+    # one tier as a box per zone: the labels differ only in the zone
+    d.subnet("sn-a", 140, 400, 420, 150, "app", az="1a")
+    d.subnet("sn-c", 800, 400, 420, 150, "app", az="1c")
     out = tmp_path / "subnets.drawio"
     d.save(out)
     assert [f for f in _findings(out, "W", "subnet-cidr") if f[2].startswith("sn-cidr:")]
     assert [f for f in _findings(out, "W", "subnet-unfilled") if f[2].startswith("sn-cidr:")]
-    assert _findings(out, "W", "subnet-tier")
-    per_az = {f[2].split(":")[0] for f in _findings(out, "W", "subnet-per-az")}
-    assert per_az == {"sn-a", "sn-c"}
+    assert [f[2].split()[0] for f in _findings(out, "W", "zone-missing")] == ["sn-cidr"]
+    assert _findings(out, "W", "subnet-tier") and not _findings(out, "W", "subnet-per-az")
+    # the same two boxes inside zone frames
+    d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", 100, 120, 500, 680)
+    d.az("az-c", "Availability Zone<div>ap-northeast-1c</div>", 760, 120, 500, 680)
+    out = tmp_path / "framed.drawio"
+    d.save(out)
+    assert {f[2].split(":")[0] for f in _findings(out, "W", "subnet-per-az")} == {"sn-a", "sn-c"}
+    assert {f[2].split()[0] for f in _findings(out, "W", "az-frame")} == {"az-a", "az-c"}
+
+
+def _tier(icons, az="1a, 1c"):
+    """A VPC with one application tier, and `icons(d)` in it."""
+    d = Diagram(width=1000, height=600)
+    d.group("vpc", "VPC", 40, 40, 900, 500, C.VPC, gricon="group_vpc2")
+    d.subnet("sn", 80, 100, 820, 400, "app", az=az)
+    icons(d)
+    return d
+
+
+def test_lint_asks_every_icon_in_a_tier_for_its_zones(tmp_path):
+    def icons(d):
+        d.service("cache", "elasticache", "Amazon ElastiCache", 700, 220, C.DATABASE)              # says none
+        d.service("db", "rds", "Amazon RDS", 550, 220, C.DATABASE, az="1a のみ")
+        d.service("mq", "mq", "Amazon MQ", 550, 360, C.APP_INT, az="2 AZ")                          # names unknown
+        d.group("node", "EC2 instance", 120, 180, 300, 200, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a, 1c")
+        d.icon("pod", "container_1", "Pod", 240, 250, C.COMPUTE)                                    # the node says them
+    out = tmp_path / "zones.drawio"
+    _tier(icons).save(out)
+    assert [f[2].split()[0] for f in _findings(out, "W", "zone-missing")] == ["cache"]
+
+
+def test_lint_wants_one_icon_per_role(tmp_path):
+    def twice(d):
+        d.icon("n1", "nat_gateway", "NAT gateway", 200, 250, C.NETWORK, az="1a")
+        d.icon("n2", "nat_gateway", "NAT gateway", 600, 250, C.NETWORK, az="1c")
+    out = tmp_path / "twins.drawio"
+    _tier(twice).save(out)
+    hits = _findings(out, "W", "zone-twins")
+    assert len(hits) == 1 and "n1 and n2" in hits[0][2]
+
+    def roles(d):
+        d.service("w", "aurora", "Amazon Aurora<div><i>ライター</i></div>", 200, 250, C.DATABASE, az="1a")
+        d.service("r", "aurora", "Amazon Aurora<div><i>リーダー</i></div>", 600, 250, C.DATABASE, az="1c")
+    out = tmp_path / "roles.drawio"
+    _tier(roles).save(out)
+    assert not _findings(out, None, "zone-twins")
+
+
+def test_lint_wants_the_levels_of_ecs_and_eks(tmp_path):
+    """layout.md "ECS and EKS": cluster > service > task, cluster > EC2 instance > service > task, cluster > Node > Pod."""
+    def found(name, icons):
+        out = tmp_path / (name + ".drawio")
+        _tier(icons).save(out)
+        return [f[2].split(":")[0] for f in _findings(out, "W", "container-levels")]
+    ecs = dict(gricon="ecs")
+    svc = dict(gricon="ecs_service")
+    ec2 = dict(gricon="group_ec2_instance_contents", az="1a, 1c")
+    assert found("one-icon", lambda d: d.service("s", "ecs", "Amazon ECS", 400, 250, C.COMPUTE, az="1a, 1c")) == ["s"]
+    assert found("bare-task", lambda d: d.icon("t", "ecs_task", "Task", 400, 250, C.COMPUTE, az="1a, 1c")) == ["t"]
+
+    def fargate(d):
+        d.frame("cl", "Amazon ECS<div>cluster</div>", 200, 150, 400, 300, C.COMPUTE, **ecs)
+        d.frame("sv", "Amazon ECS<div>service</div>", 240, 210, 320, 200, C.COMPUTE, **svc)
+        d.icon("t", "ecs_task", "Task<div><i>AWS Fargate</i></div>", 376, 280, C.COMPUTE, az="1a, 1c")
+
+    def on_ec2(d):
+        d.frame("cl", "Amazon ECS<div>cluster</div>", 160, 140, 480, 340, C.COMPUTE, **ecs)
+        d.group("vm", "EC2 instance", 200, 200, 400, 250, C.COMPUTE, **ec2)
+        d.frame("sv", "Amazon ECS<div>service</div>", 240, 260, 320, 160, C.COMPUTE, **svc)
+        d.icon("t", "ecs_task", "Task", 376, 320, C.COMPUTE)
+
+    def eks(node):
+        def draw(d):
+            d.frame("cl", "Amazon EKS<div>cluster</div>", 200, 150, 400, 300, C.COMPUTE, gricon="eks")
+            if node:
+                d.group("node", "Managed node (Amazon EC2)", 240, 210, 320, 200, C.COMPUTE, **ec2)
+            d.icon("p", "container_1", "Pod", 376, 280, C.COMPUTE, az=None if node else "1a, 1c")
+        return draw
+
+    def eks_fargate(d):
+        d.frame("cl", "Amazon EKS<div>cluster</div>", 200, 150, 400, 300, C.COMPUTE, gricon="eks")
+        d.icon("p", "container_1", "Pod<div><i>AWS Fargate</i></div>", 376, 280, C.COMPUTE, az="1a, 1c")
+    assert found("fargate", fargate) == found("on-ec2", on_ec2) == found("eks", eks(True)) == found("eks-fargate", eks_fargate) == []
+    assert found("eks-no-node", eks(False)) == ["cl"]
 
 
 def test_lint_flags_a_load_balancer_outside_the_public_tier(tmp_path):
@@ -340,16 +472,18 @@ def test_lint_flags_a_load_balancer_outside_the_public_tier(tmp_path):
 
 def test_lint_flags_a_frame_that_restates_its_one_icon(tmp_path):
     d = Diagram(width=800, height=600)
-    d.frame("f", "Amazon ECS service", 100, 100, 400, 300, C.COMPUTE, gricon="ecs_service")
-    d.service("s", "ecs", "Amazon ECS", 260, 220, C.COMPUTE)
+    d.frame("f", "Aurora DB cluster", 100, 100, 400, 300, C.DATABASE, gricon="aurora")
+    d.service("s", "aurora", "Amazon Aurora", 260, 220, C.DATABASE)
     out = tmp_path / "restates.drawio"
     d.save(out)
     assert _findings(out, "W", "frame-restates-icon")
-    # the same icon in a redundancy box is the house style, and passes
-    d2 = Diagram(width=800, height=600)
-    d2.multi_az("mz", 100, 100, 400, 300)
-    d2.service("s", "ecs", "Amazon ECS", 260, 220, C.COMPUTE)
-    out2 = tmp_path / "boxed.drawio"
+    # an ECS service around its one task is a level of its own, and so is an Auto Scaling group around an instance
+    d2 = Diagram(width=1200, height=600)
+    d2.frame("sv", "Amazon ECS<div>service</div>", 100, 100, 400, 300, C.COMPUTE, gricon="ecs_service")
+    d2.icon("t", "ecs_task", "Task", 260, 220, C.COMPUTE)
+    d2.frame("asg", "Auto Scaling group", 600, 100, 400, 300, C.ASG, gricon="group_auto_scaling_group")
+    d2.icon("i", "instance2", "Amazon EC2", 760, 220, C.COMPUTE)
+    out2 = tmp_path / "levels.drawio"
     d2.save(out2)
     assert not _findings(out2, "W", "frame-restates-icon")
 
@@ -439,13 +573,13 @@ def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path
     edges = [c for c in cells if c.kind == "edge"]
     # check_case can name a builder box as one end of an edge
     ok = lambda a: check_case.check(a, cells, page, drawio, tmp_path)[0]  # noqa: E731
-    assert ok({"edge": {"from": "ecs", "to": "stage"}, "min": 1, "max": 1})
-    assert ok({"edge": {"from": "ecs", "to": "s3"}, "min": 0, "max": 0})
+    assert ok({"edge": {"from": "ecs_service", "to": "stage"}, "min": 1, "max": 1})
+    assert ok({"edge": {"from": "ecs_service", "to": "s3"}, "min": 0, "max": 0})
     to_group = [e for e in edges if by_id[e.tgt].kind == "stage"]
     assert len(to_group) == 1 and to_group[0].style.get("exitX") == "1" and to_group[0].style.get("exitY") == "0.5"
     assert to_group[0].style.get("entryX") == "0" and to_group[0].style.get("entryY") == "0.5"
     assert not [c for c in cells if c.kind == "callout"]
-    drop = [e for e in edges if by_id[e.src].stencil == "elastic_load_balancing" and by_id[e.tgt].stencil == "ecs"]
+    drop = [e for e in edges if by_id[e.src].stencil == "elastic_load_balancing" and by_id[e.tgt].stencil == "ecs_service"]
     assert len(drop) == 1
     assert (drop[0].style.get("exitX"), drop[0].style.get("exitY")) == ("0.5", "1")
     assert (drop[0].style.get("entryX"), drop[0].style.get("entryY")) == ("0.5", "0")
@@ -453,15 +587,15 @@ def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path
     assert "<Array" not in drawio.read_text(encoding="utf-8").split('id="%s"' % drop[0].id)[1].split("</mxCell>")[0]
 
 
-def test_lint_does_not_treat_a_boundary_as_a_frame(tmp_path):
-    """Two identical per-zone icons inside a dashed ACCOUNT box are correct."""
+def test_lint_leaves_twin_icons_outside_a_vpc_to_the_reader(tmp_path):
+    """Two Lambda functions with one label, or a gateway in two accounts, may be right: I, not W."""
     d = Diagram(width=900, height=600)
     d.group("acct", "Production account", 40, 40, 800, 500, C.ACCOUNT, gricon="group_account", dashed=1)
-    d.icon("n1", "nat_gateway", "NAT gateway", 200, 300, C.NETWORK)
-    d.icon("n2", "nat_gateway", "NAT gateway", 600, 300, C.NETWORK)
+    d.icon("n1", "customer_gateway", "Customer gateway", 200, 300, C.NETWORK)
+    d.icon("n2", "customer_gateway", "Customer gateway", 600, 300, C.NETWORK)
     out = tmp_path / "acct.drawio"
     d.save(out)
-    assert not _findings(out, "W", "frame-twin-icons")
+    assert not _findings(out, "W", "zone-twins") and _findings(out, "I", "zone-twins")
 
 
 def test_lint_flags_two_icons_in_a_redundancy_box(tmp_path):
@@ -546,9 +680,8 @@ def test_lint_lists_an_icon_no_edge_touches_but_not_a_nat_gateway(tmp_path):
 
 
 def test_check_case_reads_an_edge_into_a_redundancy_box_as_an_edge_into_its_icon(tmp_path):
-    """When the ECS icon's four faces are taken the pipeline's arrow ends on its
-    multi_az() box (layout.md, "When a node's faces are full"); the assertion
-    `codepipeline -> ecs` must still find it. A box holding two icons stands for neither."""
+    """A request may still ask for the multi_az() box; an arrow that ends on it reaches the
+    one icon it holds. A box holding two icons stands for neither."""
     d = Diagram(width=900, height=500)
     d.service("pipe", "codepipeline", "AWS CodePipeline", 100, 300, C.APP_INT)
     d.multi_az("mz", 400, 200, 340, 200, label_bottom=True)
@@ -595,33 +728,53 @@ def test_lint_flags_slack_around_the_drawing_and_inside_a_box(tmp_path):
 
 
 def test_lint_slack_rule_spares_the_grid_boxes(tmp_path):
-    """A subnet tier is as wide as the AZ columns and a redundancy box as wide as
-    the corridor rule says, so neither is measured sideways."""
-    d = Diagram(width=1240, height=520)
+    """The tiers share one width, set by the widest of them, so a tier with less in it is not measured
+    sideways; and a box may be as wide as its own label needs."""
+    d = Diagram(width=1240, height=780)
     d.title("テスト図")
-    d.subnet("sn", 40, 190, 1160, 300, "app")
-    d.multi_az("mz", 470, 250, 300, 200)        # 126 px of air beside the one icon, by design
-    d.service("s", "ecs", "Amazon ECS", 596, 310, C.COMPUTE)
+    d.subnet("sn-pub", 40, 190, 1160, 240, "public", az="1a, 1c")
+    d.service("alb", "elastic_load_balancing", "ALB", 596, 260, C.NETWORK, az="1a, 1c")
+    d.subnet("sn-app", 40, 470, 1160, 280, "app", az="1a, 1c")
+    d.service("a", "rds", "Amazon RDS<div><i>プライマリ</i></div>", 120, 580, C.DATABASE, az="1a")
+    d.service("b", "rds", "Amazon RDS<div><i>スタンバイ</i></div>", 1072, 580, C.DATABASE, az="1c")
+    d.edge("e", "a", "b", (1, 0.5), (0, 0.5), dashed=1)
     out = tmp_path / "grid.drawio"
     d.save(out)
-    assert not [f for f in _findings(out, "W", "loose-box") if f[2].startswith(("sn:", "mz:"))]
+    assert not _findings(out, "W", "loose-box"), _findings(out, "W", "loose-box")
     assert not _findings(out, "W", "page-margin")
+
+
+def test_lint_allows_one_tier_width_across_vpcs(tmp_path):
+    """layout.md "Hub and several VPCs": the stacked VPCs have one tier width, set by the longest label, so a
+    tier with one icon in it has air at the sides. Wider than any label needs is still loose."""
+    def build(w):
+        d = Diagram(width=w + 300, height=900)
+        for n, tier, y in (("a", "app", 40), ("b", "private", 460)):
+            d.group("vpc-" + n, "VPC", 40, y, w + 60, 380, C.VPC, gricon="group_vpc2")
+            d.subnet("sn-" + n, 70, y + 60, w, 290, tier, az="1a, 1c")
+            d.service("db-" + n, "rds", "Amazon RDS", 70 + w // 2 - 24, y + 150, C.DATABASE, az="1a のみ")
+        out = tmp_path / ("w%d.drawio" % w)
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "loose-box") if re.search(r"(left|right) border", f[2])]
+    assert build(600) == []
+    assert build(900)
+
+
+def test_lint_reads_a_tier_that_sticks_out_of_its_vpc(tmp_path):
+    """A half-finished layout: lint has to say what is wrong, not stop with a traceback."""
+    d = Diagram(width=900, height=600)
+    d.group("vpc", "VPC", 40, 40, 500, 500, C.VPC, gricon="group_vpc2")
+    d.subnet("sn", 100, 120, 700, 300, "app", az="1a, 1c")                        # 260 px past the VPC's border
+    d.service("db", "rds", "Amazon RDS", 430, 240, C.DATABASE, az="1a のみ")
+    out = tmp_path / "out-of-vpc.drawio"
+    d.save(out)
+    assert [f for f in _findings(out, "W", "loose-box") if "sn" in f[2]]
 
 
 def test_render_refuses_to_write_a_drawio_png(tmp_path):
     src = _tiny(tmp_path)
     r = _py(SCRIPTS / "render.py", src, "-o", tmp_path / "trap.drawio.png")
     assert r.returncode != 0 and "no diagram inside it" in (r.stdout + r.stderr)
-
-
-def test_lint_flags_twin_icons_in_a_redundancy_box(tmp_path):
-    d = Diagram(width=900, height=600)
-    d.multi_az("mz", 100, 100, 600, 300)
-    d.service("a", "ecs", "Amazon ECS", 200, 250, C.COMPUTE)     # one per zone:
-    d.service("b", "ecs", "Amazon ECS", 500, 250, C.COMPUTE)     # exactly what the box replaces
-    out = tmp_path / "twins.drawio"
-    d.save(out)
-    assert _findings(out, "W", "frame-twin-icons")
 
 
 # ------------------------------------------------------------------ build.py (no rendering)
@@ -646,8 +799,21 @@ def test_build_needs_no_sys_path_line_and_ends_with_the_lint_verdict(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "== lint" in r.stdout and "NOTE:" not in r.stdout
     # the page is far bigger than one icon, so lint has W to report, and says so last
-    last = r.stdout.strip().splitlines()[-1]
-    assert last.startswith("NOT CLEAN") and "NOT ready to hand over" in last
+    tail = r.stdout.split("NOT CLEAN")
+    assert len(tail) == 2, r.stdout
+    assert 'd.asked("page-margin"' in tail[1]                      # a question of style: the line to add, if asked for
+
+
+def test_build_takes_a_W_the_request_asks_for(tmp_path):
+    """SKILL.md "The request wins": the generator says what was asked for, and the build is clean."""
+    save = 'd.asked("page-margin", "A4 横の比率で、余白は広めに")\nd.save(sys.argv[1])'
+    r = _py(SCRIPTS / "build.py", _generator(tmp_path, "wide", save=save), "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "NOT CLEAN" not in r.stdout and "asked for by the user" in r.stdout
+    # what is not a question of style stops right there
+    save = 'd.asked("overlap", "重なってもよい")\nd.save(sys.argv[1])'
+    r = _py(SCRIPTS / "build.py", _generator(tmp_path, "overlap", save=save), "--lint-only")
+    assert r.returncode != 0 and "not a question of style" in r.stdout + r.stderr
 
 
 def test_a_generator_run_on_its_own_leaves_no_drawio_behind(tmp_path):
@@ -1057,14 +1223,27 @@ def test_every_example_has_a_case():
 
 
 def test_every_case_uses_known_assertions():
-    known = {"lint", "count", "count_box", "inside", "outside", "inside_text", "outside_text", "edge",
+    known = {"lint", "count", "count_box", "label_of", "inside", "outside", "inside_text", "outside_text", "edge",
              "labels_english", "prose", "plain",
              "steps", "no_branding", "no_text_matching", "text_matching", "role_italic", "files",
              "drawio_png", "page", "no_files", "generator_matching", "no_generator_matching",
              *check_case.RUN_CONTEXT}
     for e in EVALS["evals"]:
         for a in e.get("assertions", []):
+            assert set(a.get("asked", [])) <= lintmod.ASKABLE, "%s: %s" % (e["id"], a)
             assert known & set(a), "%s: unknown assertion %s" % (e["id"], a)
+
+
+def test_no_case_ends_an_edge_on_the_ecs_cluster_where_it_draws_the_service():
+    """Edges attach to the ECS SERVICE frame (layout.md "ECS and EKS"). `ecs` is the cluster frame's glyph, so an
+    assertion that names it finds no edge: min fails on a right drawing, max 0 passes on a wrong one. The overview
+    of a large environment has no service frame; there the edges end on the cluster."""
+    for case in EVALS["evals"]:
+        if case["id"].startswith("tfstate-large"):
+            continue
+        for c in case["assertions"]:
+            ends = (c["edge"].get("from"), c["edge"].get("to")) if "edge" in c else ()
+            assert "ecs" not in ends, "%s: %r" % (case["id"], c)
 
 
 def test_every_case_is_well_formed():
@@ -1081,7 +1260,7 @@ def test_every_case_is_well_formed():
         assert e.get("expect") in (None, "no_diagram"), cid
         for a in e["assertions"]:                                        # every regex compiles
             for key in ("text_matching", "no_text_matching", "inside_text", "outside_text", "generator_matching",
-                        "no_generator_matching", "answer_matching", "no_answer_matching", "handover_matching",
+                        "no_generator_matching", "matches", "answer_matching", "no_answer_matching", "handover_matching",
                         "no_handover_matching"):
                 if key in a:
                     re.compile(a[key])
@@ -1421,7 +1600,7 @@ def _vpc_with_tiers():
 
 def test_lint_flags_a_database_path_that_runs_outside_the_subnet_tiers(tmp_path):
     """ECS -> Aurora down a lane beside the tiers is the old detour: W tier-detour.
-    The corridor drop with a fork above the instances is clean."""
+    The straight drop with a fork above the instances is clean."""
     d = _vpc_with_tiers()
     d.edge("e1", "ecs", "db-a", (0, 0.5), (0, 0.5), points=[(150, 224), (150, 624)])     # lane outside the tiers
     d.edge("e2", "ecs", "db-c", (1, 0.5), (1, 0.5), points=[(950, 224), (950, 624)])
@@ -1432,7 +1611,7 @@ def test_lint_flags_a_database_path_that_runs_outside_the_subnet_tiers(tmp_path)
     assert len(hits) == 2 and "e1" in hits[0][2] and "e2" in hits[1][2]
 
     d = _vpc_with_tiers()
-    d.edge("e1", "ecs", "db-a", (0.5, 1), (0.5, 0), points=[(550, 560), (324, 560)])    # down the corridor, fork above
+    d.edge("e1", "ecs", "db-a", (0.5, 1), (0.5, 0), points=[(550, 560), (324, 560)])    # down the spine, fork above
     d.edge("e2", "ecs", "db-c", (0.5, 1), (0.5, 0), points=[(550, 560), (774, 560)])
     d.edge("e3", "db-a", "db-c", (1, 0.5), (0, 0.5), dashed=1)
     good = tmp_path / "fork.drawio"
@@ -1470,21 +1649,53 @@ def test_lint_flags_a_global_service_inside_a_region_box(tmp_path):
     assert not _findings(build(False, "waf", "AWS WAF", C.SECURITY), "W", "global-in-region")
 
 
-def test_multi_az_example_takes_the_database_path_down_the_corridor(tmp_path):
-    """One drop from the ECS box's bottom-face centre, a fork above the instances, no lane beside the tiers."""
+def test_multi_az_example_takes_the_database_path_down_the_spine(tmp_path):
+    """One drop from the ECS service frame's bottom-face centre, a fork above the instances, no lane beside the tiers."""
     drawio = tmp_path / "maz.drawio"
     r = _py(SKILL / "examples" / "multi_az_alb_ecs_aurora.py", drawio, cwd=tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     cells, _ = check_case.load(drawio)
     by_id = {c.id: c for c in cells}
-    db = [e for e in cells if e.kind == "edge" and by_id[e.src].kind == "multi_az" and by_id[e.tgt].stencil == "aurora"]
+    edges = [e for e in cells if e.kind == "edge"]
+    db = [e for e in edges if by_id[e.src].stencil == "ecs_service" and by_id[e.tgt].stencil == "aurora"]
     assert len(db) == 2
     for e in db:
         assert (e.style.get("exitX"), e.style.get("exitY")) == ("0.5", "1")
         assert (e.style.get("entryX"), e.style.get("entryY")) == ("0.5", "0")
     assert not _findings(drawio, "W", "tier-detour")
-    # nothing leaves the ECS icon's left face any more: the face is free for a deploy edge
-    assert not [e for e in cells if e.kind == "edge" and by_id[e.src].stencil == "ecs" and e.style.get("exitX") == "0"]
+    # edges end on the service frame, not on the cluster or the task; its left face is free for a deploy edge
+    assert not [e for e in edges if {by_id[e.src].stencil, by_id[e.tgt].stencil} & {"ecs", "ecs_task"}]
+    assert not [e for e in edges if by_id[e.src].stencil == "ecs_service" and e.style.get("exitX") == "0"]
+
+
+def test_zone_frames_can_still_be_asked_for(tmp_path, monkeypatch):
+    """layout.md "Availability Zone frames, when the request asks for them": az() over the tiers, an icon per zone."""
+    monkeypatch.setenv("AWSDIAGRAM_PLAIN", "")          # plain, as it would ship: the builder sizes the page
+    d = Diagram(width=1300, height=1300, plain=True)
+    sp, top, h = 600, 230, 945
+    d.group("vpc", "VPC", sp - 480, top - 130, 960, h + 190, C.VPC, gricon="group_vpc2")
+    d.subnet("sn-pub", sp - 390, top, 780, 180, "public")
+    d.subnet("sn-app", sp - 390, top + 220, 780, 370, "app")
+    d.subnet("sn-db", sp - 390, top + 630, 780, 315, "data")
+    d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", sp - 450, top - 70, 360, h + 100)
+    d.az("az-c", "Availability Zone<div>ap-northeast-1c</div>", sp + 90, top - 70, 360, h + 100)
+    d.service("ic-alb", "elastic_load_balancing", "ALB", sp - 24, top + 50, C.NETWORK, label_pos="right", az="1a, 1c")
+    d.frame("cl", "Amazon ECS<div>cluster</div>", sp - 310, top + 280, 620, 280, C.COMPUTE, gricon="ecs")
+    d.frame("sv", "Amazon ECS<div>service</div>", sp - 270, top + 340, 540, 190, C.COMPUTE, gricon="ecs_service")
+    d.frame("db", "Aurora<div>DB cluster</div>", sp - 270, top + 690, 540, 225, C.DATABASE, gricon="aurora")
+    for z, cx, role in (("a", sp - 180, "ライター"), ("c", sp + 180, "リーダー")):
+        d.icon("ic-nat-" + z, "nat_gateway", "NAT gateway", cx - 24, top + 50, C.NETWORK)
+        d.icon("ic-task-" + z, "ecs_task", "Task<div><i>AWS Fargate</i></div>", cx - 24, top + 400, C.COMPUTE)
+        d.service("ic-db-" + z, "aurora", "Amazon Aurora<div><i>%s</i></div>" % role, cx - 24, top + 770, C.DATABASE)
+        d.edge("e-db-" + z, "sv", "ic-db-" + z, (0.5, 1), (0.5, 0), points=[(sp, top + 740), (cx, top + 740)])
+    d.edge("e", "ic-alb", "sv", (0.5, 1), (0.5, 0))
+    out = tmp_path / "not-asked.drawio"
+    d.save(out)
+    assert {f[1] for f in lintmod.lint(out) if f[0] in "EW"} == {"az-frame"}
+    d.asked("az-frame", "AZ の枠も描いてください")
+    out = tmp_path / "asked.drawio"
+    d.save(out)
+    assert not [f for f in lintmod.lint(out) if f[0] in "EW"]
 
 
 def test_agentcore_example_keeps_the_in_house_api_outside_the_aws_cloud(tmp_path):

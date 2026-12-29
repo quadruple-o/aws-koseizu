@@ -12,11 +12,17 @@ from the XML alone; what needs eyes is in tests/review-checklist.md.
 
 Assertion vocabulary (each is a JSON object; keys not listed are ignored):
 
-  {"lint": "clean"}                                   lint.py reports no E and no W
+  {"lint": "clean", "asked": ["<check>", ...]}        lint.py reports no E and no W, and the diagram declares no
+                                                      check as asked for (`d.asked()`) beyond the ones listed:
+                                                      a W may be waived by the request, not by the agent
   {"count": "<stencil>", "form": "service|icon|group|any", "min": N, "max": M}
                                                       cells drawn with that aws4 stencil
   {"count_box": "az|multi_az|stage|tile|callout", "min": N, "max": M}
                                                       builder boxes with no group icon
+  {"label_of": "<stencil>", "form": "...", "matches": "<regex>", "min": N, "max": M}
+                                                      cells of that stencil whose whole label matches, the
+                                                      zones on its last line included; without min / max
+                                                      every one of them does (and there is one)
   {"inside": "<stencil>", "of": "<group stencil or az|stage|tile>"}
                                                       every glyph of that stencil lies inside
                                                       at least one such box ("of" may be a list)
@@ -32,9 +38,12 @@ Assertion vocabulary (each is a JSON object; keys not listed are ignored):
             "label_matches": "<regex>", "undirected": true}, "min": N, "max": M}
                                                       edges between cells of those stencils, or of a
                                                       builder box (`"to": "stage"`: the one arrow
-                                                      into the VPC-endpoint group). A multi_az box
-                                                      stands for the one icon it holds;
+                                                      into the VPC-endpoint group). A frame is
+                                                      named by its corner glyph (`"ecs_service"`,
+                                                      `"eks"`); a multi_az box, for a request that
+                                                      asks for one, stands for the one icon in it;
                                                       `undirected` matches either direction
+                                                      an end may be a list: any of these stencils
   {"labels_english": true}                            first label line of every service / resource
                                                       icon has no CJK (generic actors exempt)
   {"plain": true|false}                               the picture alone (no title, step panel or badge), which
@@ -210,11 +219,12 @@ def _match_stencil(cell: Cell, name: str, form: str = "any") -> bool:
 
 
 def _match_end(cell: Cell, name: str, cells: list[Cell] = (), box: bool = False) -> bool:
-    """One end of an edge: a stencil, or a builder box named by its kind. A
-    redundancy box (multi_az) holds exactly one icon and says only that it runs
-    in every zone, so an edge that ends on the box ends on that icon too: when
-    the icon's own faces are taken the arrow lands on the box (layout.md ->
-    "When a node's faces are full")."""
+    """One end of an edge: a stencil (an icon's, or the corner glyph of a frame),
+    or a builder box named by its kind. A redundancy box (multi_az, drawn when
+    the request asks for one) holds exactly one icon and says only that it runs
+    in every zone, so an edge that ends on the box ends on that icon too."""
+    if isinstance(name, list):
+        return any(_match_end(cell, n, cells, box) for n in name)
     if cell.kind in _BOX_KINDS:
         if name in ("*", cell.kind):
             return True
@@ -241,6 +251,11 @@ def _containers(cells: list[Cell], of) -> list[Cell]:
         elif c.kind == "group" and c.stencil in names:
             out.append(c)
     return out
+
+
+def _asked(drawio: Path) -> set[str]:
+    """The lint checks the generator declares with `d.asked()`."""
+    return set((ET.fromstring(read_xml(drawio)).get("asked") or "").split())
 
 
 def _stem(drawio: Path) -> str:
@@ -353,7 +368,11 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
         w = sum(1 for f in fs if f[0] == "W")
         i = sum(1 for f in fs if f[0] == "I")
         detail = "; ".join("%s %s %s" % f for f in fs if f[0] in "EW")[:400]
-        ok = e == 0 and w == 0
+        silenced = sorted(_asked(drawio) - set(a.get("asked", [])))
+        if silenced:
+            detail = "; ".join(filter(None, [detail, "declared as asked for, but the request does not: "
+                                             + ", ".join(silenced)]))
+        ok = e == 0 and w == 0 and not silenced
         return ok, "lint clean (E=%d W=%d I=%d)%s" % (e, w, i, "" if ok else ": " + detail)
 
     if "count" in a:
@@ -362,6 +381,19 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
         lo, hi = _bounds(a)
         return _in_bounds(n, lo, hi), "count %s (%s) = %d (min %s%s)" % (
             a["count"], form, n, lo, "" if hi is None else ", max %s" % hi)
+
+    if "label_of" in a:
+        rx = re.compile(a["matches"], re.S)
+        subjects = [c for c in cells if _match_stencil(c, a["label_of"], a.get("form", "any"))]
+        bad = [c.id for c in subjects if not rx.search(_plain(c.value))]
+        what = "label_of %s /%s/" % (a["label_of"], a["matches"])
+        if "min" in a or "max" in a:
+            lo, hi = _bounds(a)
+            n = len(subjects) - len(bad)
+            return _in_bounds(n, lo, hi), "%s = %d (min %s%s)" % (what, n, lo, "" if hi is None else ", max %s" % hi)
+        if not subjects:
+            return False, what + ": no cell uses that stencil"
+        return not bad, what + (" (%d)" % len(subjects) if not bad else ": not on " + ", ".join(bad))
 
     if "count_box" in a:
         n = sum(1 for c in cells if c.kind == a["count_box"])
