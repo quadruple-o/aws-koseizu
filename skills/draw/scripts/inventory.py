@@ -794,7 +794,7 @@ def report(inv: Inventory, several: bool) -> list[str]:
         out.append("== Resources (OVERVIEW: one line is one icon, and EVERY line is drawn - %d icons. A line that is not a "
                    "GROUP is a single resource: a cache or a search domain beside the database gets a second icon row in "
                    "its tier, it is not dropped for want of room. The gateways of the Network section above are drawn as "
-                   "well: the internet gateway on the VPC border, a NAT gateway per zone)" % len(members))
+                   "well: the internet gateway on the VPC border, one NAT gateway icon with its zones)" % len(members))
         for name, ns in members.items():
             a = attrs(ns[0]) if len(ns) == 1 else ""
             out.append("%s%s" % (name, "  " + a if a else ""))
@@ -811,7 +811,7 @@ def report(inv: Inventory, several: bool) -> list[str]:
             out.append("left out: monitoring (%s) - at most ONE Amazon CloudWatch icon outside the VPC, with no edge"
                        % ", ".join("%s x%d" % kv for kv in sorted(kinds.items())))
     else:
-        out.append("== Resources (what can become an icon; several instances of one resource are ONE icon unless the zones differ)")
+        out.append("== Resources (what can become an icon; several instances of one resource are ONE icon unless their roles differ)")
         for n in sorted(drawn, key=lambda n: (n.type, n.addr)):
             a = attrs(n)
             out.append("%s%s" % (ref(n), "  " + a if a else ""))

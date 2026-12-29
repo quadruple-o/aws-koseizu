@@ -12,7 +12,8 @@ Import it from a generator script (it has no CLI):
     d = Diagram(width=2540, height=1180, panel_x=1960)
     d.title("Title", "One or two lines of subtitle.")
     d.group("vpc", "VPC<br>10.0.0.0/16", 430, 265, 1260, 740, C.VPC, gricon="group_vpc2")
-    d.multi_az("mz-ecs", 700, 380, 310, 260)
+    d.subnet("sn-pub", 500, 350, 600, 180, "public", az="1a, 1c")
+    d.service("alb", "elastic_load_balancing", "ALB", 776, 400, C.NETWORK, az="1a, 1c")
     d.service("r53", "route_53", "Amazon Route 53", 245, 610, C.NETWORK)
     d.icon("igw", "internet_gateway", "internet<div>gateway</div>", 406, 610, C.NETWORK)
     d.edge("e1", "r53", "igw", (1, 0.5), (0, 0.5))
@@ -117,10 +118,10 @@ BADGE_FS = 18
 GRICON_SIZE = 40
 GROUP_STROKE = 2.25
 # Dash patterns, one per kind of dashed box, so the reader - and lint.py -
-# can tell them apart: a frame() is "3 3", an Availability Zone and a stage
-# box "4 3", and the multi_az() redundancy box "6 3".
+# can tell them apart: a frame() is "3 3", a stage box "4 3". The two boxes the
+# house style does not draw have theirs too, for a request that asks for them:
+# az() is "4 3" in teal and multi_az() "6 3".
 MULTI_AZ_DASH = "6 3"
-# Short enough to sit inside the 180 px corridor between the AZ boxes.
 MULTI_AZ_LABEL = "マルチ AZ 冗長化"
 EDGE_STROKE = 1.75
 RULE_STROKE = 3
@@ -130,10 +131,9 @@ SUBTITLE_LINES = 2
 _JA = re.compile(r"[぀-ゟ゠-ヿ一-鿿々ー]")
 _CJK = re.compile(r"[぀-ゟ゠-ヿ一-鿿々ー（）、。「」・〜]")
 _TAG = re.compile(r"<[^>]+>")
-_CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 
-# subnet(): tier -> (stroke, fill, default label). The tiers, not the CIDRs,
-# are what a subnet box says; see Diagram.subnet and reference/layout.md.
+# subnet(): tier -> (stroke, fill, default label). A subnet box says its tier
+# and its zones; see Diagram.subnet and reference/layout.md.
 _SUBNET_TIERS = {
     "public": (C.PUBLIC_SUBNET, C.PUBLIC_SUBNET_FILL, "Public subnet"),
     "app": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet<div>application</div>"),
@@ -167,6 +167,11 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
+def _zoned(label: str, az: str | None) -> str:
+    """The label with the Availability Zones on a line of their own under it."""
+    return "%s<div>%s</div>" % (label, az) if az else label
+
+
 def est_lines(text: str, width_px: float, fs: float) -> int:
     """Estimate how many lines `text` takes when wrapped in `width_px` at `fs`.
 
@@ -186,7 +191,7 @@ def est_lines(text: str, width_px: float, fs: float) -> int:
 def _label_style(label_pos: str) -> str:
     """Where the label sits relative to the glyph.
 
-    `right` has two uses. An icon on the corridor whose flow drops straight to
+    `right` has two uses. An icon on the spine whose flow drops straight to
     the icon below it (the load balancer) takes it so that the drop is ONE
     vertical edge from the bottom-face centre, with the right face otherwise
     free (reference/layout.md -> "Where the label goes"). And it suits a
@@ -248,6 +253,7 @@ class Diagram:
         self._shapes_used: list[tuple[str, str]] = []
         self._geom: dict[str, tuple[int, int, int, int]] = {}
         self._boxes: list[tuple[int, int, int, int]] = []   # every unfilled group() drawn so far
+        self._asked: dict[str, str] = {}                    # lint check -> the user's words that cause it
         if panel_x is not None:
             self._cell('<mxCell id="panel" value="" style="rounded=0;whiteSpace=wrap;html=1;'
                        'fillColor=%s;strokeColor=none;" vertex="1" parent="1">'
@@ -293,6 +299,26 @@ class Diagram:
             raise KeyError("no vertex %r placed yet" % cid)
         return self._geom[cid]
 
+    # -------------------------------------------------------- the user's wishes
+    def asked(self, check, words):
+        """The request asks for something the house style does not draw: draw it,
+        and name the lint check it trips together with the user's own words.
+
+            d.asked("subnet-cidr", "サブネットに CIDR を書いてください")
+
+        lint then reports that check as I ("asked for") instead of W, so it does
+        not hold up the hand-over. Only the checks in lint.ASKABLE - questions of
+        style - can be asked for; a line through a label or two overlapping
+        icons is a defect whoever asked for the diagram, and raises here. The
+        words stay in the generator; the diagram carries only the check's name."""
+        import lint                                   # here, not at the top: lint imports this module
+        if check not in lint.ASKABLE:
+            raise ValueError("asked(%r): not a question of style, so fix the drawing. What a request can ask for: %s"
+                             % (check, ", ".join(sorted(lint.ASKABLE))))
+        if not str(words).strip():
+            raise ValueError("asked(%r): quote the words of the request that ask for it" % check)
+        self._asked[check] = str(words)
+
     # ------------------------------------------------------------------- header
     def title(self, title: str, subtitle: str = "", x=40, y=30, rule_w=None, rule_y=160):
         """Large bold title, regular subtitle, then a grey rule.
@@ -322,9 +348,11 @@ class Diagram:
 
     # ------------------------------------------------------------------- groups
     def group(self, cid, label, x, y, w, h, stroke, gricon=None, dashed=0, fs=None,
-              sl=None, fill=None, dash="3 3", align="left", sr=0, valign="top"):
-        """A boundary box (AWS Cloud, Region, VPC, subnet, Availability Zone,
-        corporate data center, Auto Scaling group) or a stage box.
+              sl=None, fill=None, dash="3 3", align="left", sr=0, valign="top", az=None):
+        """A boundary box (AWS Cloud, Region, VPC, subnet, corporate data
+        center, an EC2 instance around what runs on it) or a stage box.
+
+        `az` ("1a, 1c") adds the Availability Zones as the label's last line.
 
         `gricon` draws the group icon in the top-left corner and must be a real
         stencil name (group_aws_cloud, group_region, group_vpc2, group_subnet,
@@ -340,12 +368,12 @@ class Diagram:
         `fs` defaults to BIG_LABEL_FS with an AWS Cloud / Region group icon and
         LABEL_FS otherwise; `sl` (label inset) to just right of the group icon.
         `dash` is the dash pattern when dashed: "3 1" for a Region, "4 3" for
-        an Availability Zone or a stage box. `align="center"` centres the
-        label the way the official deck draws AZs and stage boxes; see the
-        az() and stage() helpers. `sr` (spacingRight) narrows the text area
-        from the right, which slides a centred label left by half of it.
-        `valign="bottom"` runs the label along the bottom border instead of
-        the top - see az() and multi_az()."""
+        a stage box. `align="center"` centres the label the way the official
+        deck draws stage boxes; see the stage() helper. `sr` (spacingRight)
+        narrows the text area from the right, which slides a centred label left
+        by half of it. `valign="bottom"` runs the label along the bottom border
+        instead of the top."""
+        label = _zoned(label, az)
         bg = fill or "none"
         if fs is None:
             fs = BIG_LABEL_FS if gricon in ("group_aws_cloud", "group_aws_cloud_alt", "group_region") else LABEL_FS
@@ -375,26 +403,27 @@ class Diagram:
         if not fill:
             self._boxes.append((x, y, w, h))
 
-    def subnet(self, cid, x, y, w, h, tier, label=None):
-        """A subnet box: filled, and labelled by the tier it holds.
+    def subnet(self, cid, x, y, w, h, tier, label=None, az=None):
+        """A subnet box: filled, and labelled by its tier and its zones.
+
+            d.subnet("sn-app", 500, 570, 600, 370, "app", az="1a, 1c")
 
         `tier` is "public", "app", "data" or "private" and decides the stroke,
-        the fill and the default label:
+        the fill and the first line; `az` is the second:
 
-            public   Public subnet            C.PUBLIC_SUBNET  + PUBLIC_SUBNET_FILL
-            app      Private subnet / application
-            data     Private subnet / data    C.PRIVATE_SUBNET + PRIVATE_SUBNET_FILL
-            private  Private subnet           (one private tier only)
+            public   Public subnet                  / 1a, 1c
+            app      Private subnet (application)   / 1a, 1c
+            data     Private subnet (data)          / 1a, 1c
+            private  Private subnet                 / 1a, 1c   (one private tier only)
 
-        Split a VPC into these tiers - the public tier, the private
-        application tier and the private data tier - with ONE box per tier for
-        the whole VPC, running from inside the left Availability Zone box,
-        through the corridor, into the right one. Not one box per zone, and
-        not one per CIDR: the reader needs to see which tier a resource sits
-        in, and 10.0.10.0/24 does not say that. The VPC box keeps its CIDR;
-        the subnets do not carry one, and a subnet label containing one raises
-        here. Draw the tiers before the az() boxes, so the dashed AZ borders
-        stay whole across the fills (reference/layout.md -> "Subnet tiers").
+        Split a VPC into these tiers with ONE box per tier for the whole VPC.
+        The zones are in the label, so there is no box per zone and no
+        Availability Zone frame (reference/layout.md -> "Subnet tiers").
+
+        `label` replaces the first line. The VPC box says its CIDR and the
+        subnets do not, unless the request asks for it: then write
+        `label="Public subnet<div>10.0.0.0/24, 10.0.1.0/24</div>"` and declare
+        it with asked("subnet-cidr", "<the user's words>").
 
         The padlock (group_security_group) is the official subnet group glyph
         despite the name - reference/icons.md."""
@@ -403,26 +432,21 @@ class Diagram:
         except KeyError:
             raise ValueError("subnet %s: tier must be one of %s, not %r"
                              % (cid, ", ".join(_SUBNET_TIERS), tier)) from None
-        label = default if label is None else label
-        if _CIDR.search(_TAG.sub(" ", label)):
-            raise ValueError(
-                "subnet %s: label %r carries a CIDR. Subnets are drawn per tier, not per CIDR - "
-                "use tier=\"public\" / \"app\" / \"data\" and leave the addressing to the step panel."
-                % (cid, label))
-        self.group(cid, label, x, y, w, h, stroke, gricon="group_security_group", fill=fill)
+        if label is None:
+            # with zones the tier joins the first line, so that every subnet label is two lines
+            label = re.sub(r"<div>(.*)</div>", r" (\1)", default) if az else default
+        self.group(cid, label, x, y, w, h, stroke, gricon="group_security_group", fill=fill, az=az)
 
     def az(self, cid, label, x, y, w, h, label_dx=0, label_bottom=False):
-        """Availability Zone: teal dashed 4:3 box, no group icon, label centred
-        at the top - the official deck's definition.
+        """Availability Zone frame: teal dashed 4:3 box, no group icon, label
+        centred at the top - the official deck's definition.
 
-        With the zones as COLUMNS and the tiers as rows, the label sits on the
-        top border above every tier and nothing crosses it, so the defaults
-        are what a VPC diagram wants (reference/layout.md -> "Subnet tiers"
-        -> "The AZ labels"). Two escape hatches remain for a diagram that has
-        to put something above its tiers: `label_dx` slides the label along
-        the border, in px, without moving the box (lint estimates it at the
-        shifted position), and `label_bottom=True` moves it to the bottom
-        border."""
+        NOT part of the house style: the zones are in the labels (`az=` on
+        subnet(), service(), icon(), frame()). It is here for a request that asks
+        for zone frames and for a diagram that already has them; declare it with
+        asked("az-frame", "<the user's words>"). Draw it after the subnets, so
+        its dashed border stays whole across the fills. `label_dx` slides the
+        label along the border, `label_bottom=True` moves it to the bottom one."""
         va = "bottom" if label_bottom else "top"
         if label_dx >= 0:
             self.group(cid, label, x, y, w, h, C.AZ, dashed=1, dash="4 3", align="center",
@@ -445,30 +469,14 @@ class Diagram:
 
     def multi_az(self, cid, x, y, w, h, label=MULTI_AZ_LABEL, label_bottom=False,
                  label_dx=0):
-        """Redundancy box: a dashed grey box that says the ONE icon inside it
-        runs in every Availability Zone it crosses.
+        """Redundancy box: a dashed grey box around ONE icon that runs in every
+        Availability Zone it crosses.
 
-        A resource that spans the zones is drawn as ONE icon on the corridor
-        between the AZ boxes (reference/layout.md -> "One icon per logical
-        resource"), and on its own that icon says nothing about redundancy.
-        This box does: draw it around the icon so it crosses both AZ borders,
-        and the reader sees one load balancer, one ECS service, living in both
-        zones. It carries no group icon and no service colour on purpose - it
-        is not an AWS resource, and nothing in it repeats the icon's own name.
-
-        Use frame() instead for a real AWS resource that CONTAINS several
-        different icons (an Aurora DB cluster with its writer and reader), or
-        for an Auto Scaling group, which is a resource of its own even around
-        one instance and replaces this box. Never both around one icon, and never a frame
-        whose label only restates the icon under it - lint reports
-        `frame-restates-icon` for that.
-
-        The label is centred on the top border, so keep that border clear of
-        edges. `label_bottom=True` moves it to the bottom one, which is what
-        the box around the icon the spine drops INTO needs: the spine runs
-        down the corridor centre, exactly where a centred label sits.
-        `label_dx` slides it along the border instead. Either way it has to
-        stay inside the corridor, or the dashed AZ line cuts through it."""
+        NOT part of the house style: the icon says its zones itself
+        (`az="1a, 1c"`). It is here for a request that asks for such a box and
+        for a diagram that already has them; declare it with
+        asked("az-frame", "<the user's words>"). `label_bottom=True` moves the
+        label to the bottom border, `label_dx` slides it along the border."""
         va = "bottom" if label_bottom else "top"
         if label_dx >= 0:
             self.group(cid, label, x, y, w, h, C.STAGE, dashed=1, dash=MULTI_AZ_DASH,
@@ -477,41 +485,31 @@ class Diagram:
             self.group(cid, label, x, y, w, h, C.STAGE, dashed=1, dash=MULTI_AZ_DASH,
                        align="center", sr=-2 * label_dx, valign=va)
 
-    def frame(self, cid, label, x, y, w, h, stroke, gricon, dash="3 3"):
-        """Dashed frame for a real AWS resource that CONTAINS several
-        different icons and spans the Availability Zones - an Aurora DB
-        cluster around its writer and its reader.
+    def frame(self, cid, label, x, y, w, h, stroke, gricon, dash="3 3", az=None):
+        """Dashed frame for an AWS resource that CONTAINS others:
 
-        An EKS cluster is the same kind of frame: "Amazon EKS cluster" with the
-        `eks` glyph, around the nodes and their Pods (reference/layout.md ->
-        "EKS cluster frame").
+            Amazon ECS cluster  > Amazon ECS service > Task   gricon "ecs", then "ecs_service"
+            Amazon EKS cluster  > Node > Pod                  gricon "eks"
+            Aurora DB cluster   > writer, reader              gricon "aurora"
+            Auto Scaling group  > EC2 instance                gricon "group_auto_scaling_group"
 
-        The one exception is a group that IS a resource of its own rather than
-        a second name for what is inside it: an Auto Scaling group, drawn with
-        its `group_*` icon around ONE instance glyph.
-        There the frame does the job multi_az() does elsewhere, and lint
-        exempts a `group_*` corner glyph from `frame-restates-icon`. Never
-        draw both boxes around one icon.
+        reference/layout.md -> "ECS and EKS" has the levels with coordinates (an
+        EC2 instance or a Node between them is a group() with
+        `group_ec2_instance_contents`). Edges attach to a frame like to an icon:
+        requests go to the ECS SERVICE frame, or to the EKS cluster frame.
 
-        One icon on its own does NOT get a frame: a dashed box labelled
-        "Amazon ECS service" around a single ECS icon is two names for one
-        thing, and lint reports `frame-restates-icon`. What that icon needs is
-        multi_az(), which says it runs in both zones without renaming it.
+        Never a frame around one icon with the same glyph: that is one thing
+        named twice, and lint reports `frame-restates-icon`. Inside a frame, ONE
+        icon per role, its zones in its label; an Aurora writer and reader are
+        two roles.
 
-        Inside a frame, draw ONE icon per logical member, centred on the
-        corridor between the AZ boxes. Only things that really differ per zone
-        - a NAT gateway, an Aurora writer and reader - get an icon each, in
-        that zone's half of the tier; lint reports `frame-twin-icons` for a
-        look-alike pair inside one frame.
-
-        `stroke` is the service's colour constant (C.COMPUTE for ECS, C.DATABASE
-        for Aurora and EKS, C.ASG for an Auto Scaling group). `gricon` is a group
-        icon (`group_auto_scaling_group`) or the service's own glyph (`ecs`,
-        `eks`, `aurora`), which the group shape draws as line art in
-        the stroke colour in the top-left corner. Label in English, top-left.
-        Draw it after the subnets it crosses and before the icons inside it;
-        nest frames 40 px apart (reference/layout.md -> "Frames")."""
-        self.group(cid, label, x, y, w, h, stroke, gricon=gricon, dashed=1, dash=dash)
+        `stroke` is the service's colour constant (C.COMPUTE for ECS and EKS,
+        C.DATABASE for Aurora, C.ASG for an Auto Scaling group). `gricon` is a
+        group icon or the service's own glyph, drawn as line art in the stroke
+        colour in the top-left corner. Label in English, top-left; `az` adds the
+        zones under it. Draw it after the subnet it sits in and before what is
+        inside it."""
+        self.group(cid, label, x, y, w, h, stroke, gricon=gricon, dashed=1, dash=dash, az=az)
 
     def tile(self, cid, label, x, y, w, h, fill="light-dark(#F0F0F0,#3A3F44)"):
         """Pale filled box with a thin dark border and the label top-left. Kept
@@ -542,13 +540,14 @@ class Diagram:
 
     # -------------------------------------------------------------------- icons
     def icon(self, cid, shape, label, x, y, color, size=ICON, fs=LABEL_FS,
-             label_above=False, label_pos=None):
-        """Resource icon: line art with no background square.
+             label_above=False, label_pos=None, az=None):
+        """Resource icon: line art with no background square. `az` as in service().
 
         Only for things the official package ships no service icon for -
         internet / NAT / customer gateways, Transit Gateway attachments, a VPC
         endpoint where the endpoint itself is the subject (a diagram that only
-        reaches services over one draws no glyph), EC2 instances (`instance2`), the RDS M / S / R cylinders,
+        reaches services over one draws no glyph), EC2 instances (`instance2`), an ECS task (`ecs_task`), a
+        container or Pod (`container_1`), the RDS M / S / R cylinders,
         generic actors (reference/icons.md has the table). Everything else,
         inside a VPC or not, uses service().
 
@@ -556,8 +555,9 @@ class Diagram:
         is an alias for "top". Moving the label frees the face it covered and
         blocks the one it moves to - and a name under the glyph is the house
         style, so move it only for a reason (reference/layout.md -> "Where the
-        label goes"): "right" for a corridor icon that drops straight down,
+        label goes"): "right" for an icon on the spine that drops straight down,
         "top" for the three cases listed there."""
+        label = _zoned(label, az)
         self._use(cid, shape)
         mask = self._label_mask(x, y, size)
         pos = _label_style(label_pos or ("top" if label_above else "bottom")) + mask
@@ -576,24 +576,28 @@ class Diagram:
         self._place(cid, x, y, size, size)
 
     def service(self, cid, shape, label, x, y, color, size=ICON, fs=LABEL_FS,
-                label_above=False, label_pos=None):
+                label_above=False, label_pos=None, az=None):
         """Service icon: the product logo on a filled colour square. The default
         for every AWS service, inside a VPC or not - the ALB
-        (`elastic_load_balancing`) in the public tier its nodes live in and
-        the ECS service (`ecs`) in the application tier included. One icon on
-        the corridor, in a multi_az() box when it runs in every zone; never a
-        frame() around a line-art node (reference/layout.md -> "Load
-        balancers").
+        (`elastic_load_balancing`) in the public tier its nodes live in
+        included. ECS and EKS inside a VPC are drawn with their levels instead,
+        see frame().
+
+        `az="1a, 1c"` puts the Availability Zones on the label's last line. Every
+        icon in a subnet says its zones: one icon for all the zones a role runs
+        in, one icon per role (an Aurora writer `1a`, its reader `1c`), and
+        "1a のみ" for a single-zone resource.
 
         The label belongs UNDER the glyph - that is the default, and where the
         AWS PDFs put a service name. Two exceptions free the bottom face:
-        `label_pos="right"` for an icon centred on the corridor whose flow drops
+        `label_pos="right"` for an icon centred on the spine whose flow drops
         straight down to the icon below and whose right face is free (the load
         balancer: its edge is one vertical line from (0.5, 1) to (0.5, 0), and
         the badge goes at `sw`), and `label_above=True` (or `label_pos="top"`),
         which costs the top face and needs one of the three cases in
         reference/layout.md -> "Where the label goes". Shorten a name that will
         not fit (the load balancer is labelled `ALB`) rather than moving it."""
+        label = _zoned(label, az)
         self._use(cid, shape)
         pos = _label_style(label_pos or ("top" if label_above else "bottom")) + self._label_mask(x, y, size)
         st = ("sketch=0;" + _ICON_POINTS +
@@ -771,7 +775,7 @@ class Diagram:
     # -------------------------------------------------------------------- save
     def to_xml(self) -> str:
         return (
-            '<mxfile host="Electron" version="29.6.1">\n'
+            '<mxfile host="Electron" version="29.6.1"%s>\n'
             '  <diagram name="%s" id="diagram-1">\n'
             '    <mxGraphModel dx="%d" dy="%d" grid="0" gridSize="10" guides="1" tooltips="1" '
             'connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="%d" pageHeight="%d" '
@@ -779,7 +783,8 @@ class Diagram:
             "      <root>\n"
             '        <mxCell id="0" />\n'
             '        <mxCell id="1" parent="0" />\n'
-            % (self.name, self.width + 60, self.height + 70, self.width, self.height)
+            % (' asked="%s"' % " ".join(sorted(self._asked)) if self._asked else "",
+               self.name, self.width + 60, self.height + 70, self.width, self.height)
             + "\n".join(self._cells)
             + "\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>\n"
         )
