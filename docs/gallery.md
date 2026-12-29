@@ -3,6 +3,7 @@
 同梱の例（`skills/draw/examples/`）の図です。それぞれ、上の依頼文に対する答えとして描いたもので、
 生成スクリプトから `python tools/gallery.py` で作り直しています。画像は半分の大きさに縮めてあります。
 編集できる `.drawio.png` は、例のスクリプトを `skills/draw/scripts/build.py` に渡すと得られます。
+スクリプトの既定は図だけ（`plain=True`）なので、タイトルと説明パネルも付けるときは `plain=False` に変えてから渡します。
 
 2 リージョンの EC サイトを 1 枚に作り込んだ例は [showcase/global_commerce.drawio.png](showcase/global_commerce.drawio.png)
 （生成スクリプトは [showcase/global_commerce.py](showcase/global_commerce.py)）にあります。
