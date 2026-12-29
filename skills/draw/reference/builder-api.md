@@ -84,7 +84,10 @@ d.tile(cid, label, x, y, w, h, fill="light-dark(#F0F0F0,#3A3F44)")   # pale fill
 `group()`, `frame()`, `service()` and `icon()` alike: a subnet names them, `Private
 subnet (1a, 1c)`, everything else says how many, `ALB (2AZ)`, and one zone is
 named, `(1a)` or `(1aのみ)` (`reference/layout.md` → "Zone labels"). Pass the names;
-the builder counts and puts the brackets where they belong.
+the builder counts and puts the brackets where they belong. A diagram in which no
+`subnet()` has `az=`, or which has zone frames, was drawn by version 1: its private
+tiers keep the names they had, `application` and `data`. `label="Private subnet"`
+leaves them out.
 
 The standard boundaries, in the form the official deck draws them:
 
@@ -167,7 +170,7 @@ tasks where they cross. When to use it and how to read a request into it:
 `reference/layout.md` → "ECS and EKS in detail".
 
 ```python
-grid = ContainerGrid(kind, x, y, label=None)     # "eks" | "ecs"; the cluster frame's top-left corner
+grid = ContainerGrid(kind, x, y, label=None, prefix="")   # "eks" | "ecs"; the cluster frame's top-left corner
 grid.node_group(name="", label=None)             # frame around the rows and columns declared after it
 grid.node(name, az, note=None)                   # one row: a machine (note = instance type)
 grid.zone(az)                                    # one row on Fargate, instead of node()
@@ -191,6 +194,12 @@ grid.draw(d)                                     # after the subnet it stands in
 - Ids: `cluster`; `node-group` or `node-group-<name>`; `node-1`, `node-2` ... in the
   order declared; `dep-<name>` (EKS) or `svc-<name>` (ECS), without a name `dep`
   or `svc`. Edges attach to the columns, pulls and logs to `cluster`.
+- A name that stands in several node groups (a DaemonSet) is said with its group:
+  `grid.cx("gpu/log")`, and `dep-gpu-log` for an edge. `cx("log")` is refused.
+- A second grid on the page needs a prefix: `ContainerGrid("ecs", x, y,
+  prefix="osaka")` has the ids `osaka-cluster`, `osaka-svc-web`.
+- Every column of a grid ends at one height, so `(1, 0.5)` -> `(0, 0.5)` is a straight
+  line between any two neighbours, node groups with different numbers of nodes too.
 - More than 3 in one row become one icon with ×N.
 
 ## Edges

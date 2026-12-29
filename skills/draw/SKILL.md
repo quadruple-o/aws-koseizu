@@ -191,10 +191,11 @@ An older generator may put a versioned plugin path on `sys.path`
 (`.../plugins/cache/aws-koseizu/aws-koseizu/<version>/skills/draw/scripts`);
 `build.py` builds with its own builder anyway and prints a NOTE naming that
 line. Delete the line. **Change what the request asks for and leave the rest of
-the picture as it is**: a diagram with Availability Zone frames, redundancy boxes
-or ECS as one icon was drawn in an earlier style, and it keeps them (declare each
-check the build then names: `d.asked("az-frame", "既存の図のまま")`) unless the
-request asks for the current one. A `d.asked(..)` line whose reason the change takes
+the picture as it is**: a diagram with Availability Zone frames, redundancy boxes,
+tier names on its subnets or ECS as one icon was drawn in an earlier style, and it
+keeps them unless the request asks for the current one: leave its `subnet()` calls
+without `az=`, and declare each check the build then names
+(`d.asked("az-frame", "既存の図のまま")`). A `d.asked(..)` line whose reason the change takes
 away goes too: a NOTE from the build names each one that matches nothing any more.
 No generator? Rebuild one from the extracted XML (every cell is a direct child
 of the layer with absolute geometry, so it maps one-to-one onto builder

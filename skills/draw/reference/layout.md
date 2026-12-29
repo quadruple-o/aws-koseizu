@@ -229,7 +229,8 @@ the zones' **names**; the builder writes the label and does the counting:
 - **`1a` or `1aのみ`?** `1aのみ` tells the reader that this service stops with the
   zone: a single NAT gateway, a single-AZ RDS instance, one EC2 server. A writer
   has its reader and a node its neighbour, so they say `1a`.
-- `2AZ` has no space. Never write the brackets into a label by hand.
+- `2AZ` has no space. Never write the brackets into a label by hand; the one exception
+  is the load balancer between zone frames ("Availability Zone frames" below).
 - Under an icon the brackets follow a short name on its line (`NAT gateway (2AZ)`)
   and are the last line when a role stands under the name or the name is long.
 - The names are the Region's, without its prefix: `1a, 1c, 1d` in ap-northeast-1,
@@ -378,11 +379,16 @@ How to turn the request into declarations:
                                      that the request gives no number
     two node groups                  node_group("general"), its node() and column() calls, then
                                      node_group("gpu") and its own: they stand side by side in one
-                                     cluster, the rows of a zone level with each other
+                                     cluster, the rows of a zone level with each other, the columns
+                                     equally tall whatever the number of nodes
     an Auto Scaling group (ECS)      grid.node_group(label="Auto Scaling<div>group</div>")
     the containers of a task or Pod  grid.column("api", 1, containers=["app", "log router"]), only for
                                      the column whose containers the request names
-    StatefulSet, DaemonSet           grid.column("agent", 1, kind="DaemonSet")
+    StatefulSet, DaemonSet           grid.column("agent", 1, kind="DaemonSet"). In several node groups:
+                                     the same call in each; then it is "gpu/agent" for cx() and the
+                                     others, and dep-gpu-agent for an edge
+    two clusters on one page         a second ContainerGrid("eks", x, y, prefix="osaka"); its ids are
+                                     osaka-cluster, osaka-dep-web
 
 **Write only what the request gives.** No instance type, no replica count, no
 container, no node group and no name that nobody mentioned: leave the argument out.
@@ -1002,7 +1008,8 @@ Zone frames are not the default ("Subnet tiers"). When the request
 asks for them, or a diagram being revised has them, the zones become columns over
 the tiers. `SP` is the spine; everything else stays where the grid puts it:
 
-    d.subnet(...)         the tiers first, SP - 390, 780 wide, WITHOUT az=
+    d.subnet(...)         the tiers first, SP - 390, 780 wide, WITHOUT az=; the private ones with
+                          label="Private subnet"
     d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", SP - 450, TOP - 70, 360, H + 100)
     d.az("az-c", "Availability Zone<div>ap-northeast-1c</div>", SP + 90, TOP - 70, 360, H + 100)
     d.asked("az-frame", "<the user's words>")

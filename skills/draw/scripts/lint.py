@@ -215,6 +215,7 @@ ZONE_LIST = re.compile(r"(?<![A-Za-z0-9_.-])" + _ZONE + r"(?:\s*(?:[,、/・と]
 # What an ECS or EKS cluster is counted in, and the box of a machine it runs on.
 UNITS = {"ecs_task", "container_1", "container_2", "container_3"}
 NODE = "group_ec2_instance_contents"
+WORKLOAD = re.compile(r"(?:Deployment|StatefulSet|DaemonSet|ReplicaSet)\b")
 
 # Boundaries can be dashed and carry a group icon too (a Region, an account, an
 # on-premises box), and two identical icons inside one of them is normal.
@@ -666,11 +667,16 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             return math.hypot(dx, dy) or min(mx - v[0], v[2] - mx, my - v[1], v[3] - my)
         if own and min(map(off, vpc_boxes)) > BORDER_TOL:
             v = min(own, key=off)
-            side, at = min((("x", v[0]), ("x", v[2]), ("y", v[1]), ("y", v[3])),
-                           key=lambda s: abs((mx if s[0] == "x" else my) - s[1]))
-            add("W", "gateway-off-border", "%s stands %d px beside the border of its VPC: centre it ON the border, %s=%d; "
-                "its label crossing the line is intended" % (cid, round(off(v)), side,
-                                                             at - ((x1 - x0) if side == "x" else (y1 - y0)) / 2))
+            # The nearest point of the outline. From outside that is the VPC's side the gateway is on; one that is
+            # off in both directions goes to a corner, and from there along the side to its row.
+            px, py = min(max(mx, v[0]), v[2]), min(max(my, v[1]), v[3])
+            if (px, py) == (mx, my):
+                px, py = min(((v[0], my), (v[2], my), (mx, v[1]), (mx, v[3])), key=lambda p: math.dist(p, (mx, my)))
+            to = ["%s=%d" % (axis, round(p - size / 2)) for axis, p, now, size in
+                  (("x", px, mx, x1 - x0), ("y", py, my, y1 - y0)) if p != now]
+            add("W", "gateway-off-border", "%s stands %d px beside the border of its VPC: centre it ON the border, %s%s; "
+                "its label crossing the line is intended" % (
+                    cid, round(off(v)), ", ".join(to), " or further along that side" if len(to) == 2 else ""))
 
     def same_scope(a, b):
         """Both boxes in one VPC - or anywhere, in a diagram that draws none."""
@@ -781,7 +787,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             continue
         if not ZONE.search(text):
             add("W", "zone-missing", "%s (%r) does not say its Availability Zones: az=\"1a, 1c\" on the subnet() "
-                "call (\"2AZ\" when their names are not known)" % (cid, text))
+                "call (\"2AZ\" when their names are not known). An existing diagram that never said them stays as it is: "
+                "d.asked(\"zone-missing\", \"既存の図のまま\")" % (cid, text))
         for i in icons:
             b = cells[i]["box"]
             if not inside(b, box) or ZONE.search(label_of(i)):
@@ -834,6 +841,17 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                     and not any("fargate" in label_of(g).lower() for g in [x] + around(x) if g != f)):
                 add("W", "container-levels", "%s (%r) stands on no %s: its box has to lie inside one of the rows, or "
                     "say Fargate" % (x, label_of(x), "EC2 instance" if unit == "ecs_task" else "Node"))
+        if gric_of(cells[f]) == "eks":
+            columns = [x for x in held if not gric_of(cells[x]) and WORKLOAD.match(label_of(x))]
+            for x in columns:
+                node = next((n for n in nodes if inside(cells[x]["box"], cells[n]["box"])), None)
+                if node:
+                    add("W", "container-levels", "%s stands inside the node box %s; a Deployment is not part of one node: "
+                        "let its box cross the node box, the Pod where they cross (ContainerGrid)" % (x, node))
+            for x in held if columns else ():
+                if glyph_of(cells[x]) == unit and not any(inside(cells[x]["box"], cells[g]["box"]) for g in columns):
+                    add("W", "container-levels", "%s (%r) belongs to no Deployment, and the others do: put it in the box "
+                        "of its Deployment (ContainerGrid), or give it its own" % (x, label_of(x)))
         names = {gric_of(cells[x]) or glyph_of(cells[x]) for x in held}
         if gric_of(cells[f]) == "ecs" and "ecs_service" not in names:
             add("W", "container-levels", "%s: an ECS cluster holds its services; put a frame (gricon "
@@ -1116,12 +1134,11 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
 
     slack: dict[str, dict[str, float]] = {}
     own_label = {b.owner: b for b in labels if b.desc == "group"}
-    for g in [b for b in boxes if b.kind == "groupbox"]:
-        c = cells[g.owner]
-        if c["style"].get("rounded") == "1" or is_multi_az(c):
-            continue    # a callout is an annotation, not a boundary; a redundancy box is as wide as its zones ask
+    group_box = {b.owner: b for b in boxes if b.kind == "groupbox"}
 
-        def touching(b: Box, g: Box = g) -> bool:
+    def room(g: Box) -> dict[str, float]:
+        """The px between each border of a box and the nearest thing inside it; {} for an empty box."""
+        def touching(b: Box) -> bool:
             """b lies inside g or crosses its border - not a box that encloses g."""
             if b.owner == g.owner:
                 return False
@@ -1130,27 +1147,42 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             return b.x0 < g.x1 - 0.5 and b.x1 > g.x0 + 0.5 and b.y0 < g.y1 - 0.5 and b.y1 > g.y0 + 0.5
 
         inner = [b for b in drawing if touching(b)]
-        vin = [b for b in vsegs if touching(b)]
-        hin = [b for b in hsegs if touching(b)]
-        if not inner and not vin and not hin:
-            continue    # an empty box is some other defect
-        for side in ("top", "bottom", "left", "right"):
+        across = inner + [b for b in vsegs if touching(b)]
+        down = inner + [b for b in hsegs if touching(b)]
+        out: dict[str, float] = {}
+        if across:
+            near = min(across, key=lambda b: b.x0)
+            out["left"] = max(0.0, near.x0 - g.x0)
+            own = own_label.get(g.owner)
+            # A row's name stands left of what is in it (a node crossed by its columns): the room it takes
+            # is not empty.
+            if own and near.x0 >= own.x1 and min(own.y1, near.y1) - max(own.y0, near.y0) > 10:
+                out["left"] = near.x0 - own.x1
+            out["right"] = min(max(0.0, g.x1 - b.x1) for b in across)
+        if down:
+            out["top"] = min(max(0.0, b.y0 - g.y0) for b in down)
+            out["bottom"] = min(max(0.0, g.y1 - b.y1) for b in down)
+        return out
+
+    def columns_beside(g: Box) -> list[Box]:
+        """The other Deployments or services of its cluster that start and end at its height. They are columns of
+        one height, so an empty row in one of them - no task in that zone, a node group with fewer nodes - is not
+        room to take away while another one needs it."""
+        clusters = [cells[c]["box"] for c in groups if gric_of(cells[c]) in ("ecs", "eks")]
+        return [b for cid, b in group_box.items()
+                if cid != g.owner and gric_of(cells[cid]) == gric_of(cells[g.owner])
+                and abs(b.y0 - g.y0) < 1 and abs(b.y1 - g.y1) < 1 and (b.x0 >= g.x1 or b.x1 <= g.x0)
+                and any(inside(cells[cid]["box"], c) and inside(cells[g.owner]["box"], c) for c in clusters)]
+
+    for g in group_box.values():
+        c = cells[g.owner]
+        if c["style"].get("rounded") == "1" or is_multi_az(c):
+            continue    # a callout is an annotation, not a boundary; a redundancy box is as wide as its zones ask
+        free = room(g)          # {}: an empty box, which is some other defect
+        for side in ("top", "bottom", "left", "right") if free else ():
             if side in ("left", "right") and as_wide_as_its_label(g.owner):
                 continue
-            if side == "left":
-                near = min(inner + vin, key=lambda b: b.x0, default=None)
-                d = None if near is None else max(0.0, near.x0 - g.x0)
-                own = own_label.get(g.owner)
-                # A row's name stands left of what is in it (a node crossed by its columns): the room it takes
-                # is not empty.
-                if own and near and near.x0 >= own.x1 and min(own.y1, near.y1) - max(own.y0, near.y0) > 10:
-                    d = near.x0 - own.x1
-            elif side == "right":
-                d = min((max(0.0, g.x1 - b.x1) for b in inner + vin), default=None)
-            elif side == "top":
-                d = min((max(0.0, b.y0 - g.y0) for b in inner + hin), default=None)
-            else:
-                d = min((max(0.0, g.y1 - b.y1) for b in inner + hin), default=None)
+            d = free.get(side)
             limit = BOX_SLACK_TOP_MAX if side == "top" else BOX_SLACK_MAX
             if no_badges:
                 limit += BADGE_ROOM       # where a badge stood in the full diagram (the builder's plain=True)
@@ -1158,6 +1190,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 slack.setdefault(side, {})[g.owner] = (d or 0.0) - limit
                 continue            # judged below, for all the tiers of one width together
             if d is not None and d > limit + 0.5:
+                if side in ("top", "bottom") and any(room(b).get(side, d) <= limit + 0.5 for b in columns_beside(g)):
+                    continue
                 add("W", "loose-box", "%s: %d px between its %s border and the nearest thing inside it "
                     "(want <= %d); pull the border in, or move what it holds towards it" % (g.owner, d, side, limit))
 

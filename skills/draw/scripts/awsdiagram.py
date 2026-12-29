@@ -140,6 +140,8 @@ _SUBNET_TIERS = {
     "data": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
     "private": (C.PRIVATE_SUBNET, C.PRIVATE_SUBNET_FILL, "Private subnet"),
 }
+# In version 1 the default label of these two said the tier, and a picture drawn then keeps it (_labelled()).
+_TIER_NAMES = {"app": "application", "data": "data"}
 
 
 # Line-art glyphs whose outline is a circle inscribed in the icon box. One of
@@ -301,6 +303,9 @@ class Diagram:
         self._geom: dict[str, tuple[int, int, int, int]] = {}
         self._boxes: list[tuple[int, int, int, int]] = []   # every unfilled group() drawn so far
         self._asked: dict[str, str] = {}                    # lint check -> the user's words that cause it
+        self._zone_frames = False                           # az() or multi_az() was called
+        self._zoned_subnets = False                         # a subnet() said its zones
+        self._bare_tiers: dict[str, str] = {}               # subnet without label= and az= -> its tier's old name
         if panel_x is not None:
             self._cell('<mxCell id="panel" value="" style="rounded=0;whiteSpace=wrap;html=1;'
                        'fillColor=%s;strokeColor=none;" vertex="1" parent="1">'
@@ -467,6 +472,11 @@ class Diagram:
         are in the label, so there is no box per zone and no Availability Zone
         frame (reference/layout.md -> "Subnet tiers").
 
+        A diagram of version 1 passes neither `az` nor `label` here. It keeps
+        the labels it had, "Private subnet / application" and "/ data", so a
+        revision does not change them. A new diagram with zone frames passes
+        `label="Private subnet"`.
+
         `label` replaces the name. The VPC box says its CIDR and the subnets do
         not, unless the request asks for it: then write
         `label="Public subnet<div>10.0.0.0/24, 10.0.1.0/24</div>"` and declare
@@ -479,6 +489,9 @@ class Diagram:
         except KeyError:
             raise ValueError("subnet %s: tier must be one of %s, not %r"
                              % (cid, ", ".join(_SUBNET_TIERS), tier)) from None
+        self._zoned_subnets = self._zoned_subnets or bool(az)
+        if label is None and not az and tier in _TIER_NAMES:
+            self._bare_tiers[cid] = _TIER_NAMES[tier]
         self.group(cid, _zoned(default if label is None else label, az, box=True, names=True), x, y, w, h, stroke,
                    gricon="group_security_group", fill=fill)
 
@@ -492,6 +505,7 @@ class Diagram:
         asked("az-frame", "<the user's words>"). Draw it after the subnets, so
         its dashed border stays whole across the fills. `label_dx` slides the
         label along the border, `label_bottom=True` moves it to the bottom one."""
+        self._zone_frames = True
         va = "bottom" if label_bottom else "top"
         if label_dx >= 0:
             self.group(cid, label, x, y, w, h, C.AZ, dashed=1, dash="4 3", align="center",
@@ -522,6 +536,7 @@ class Diagram:
         for a diagram that already has them; declare it with
         asked("az-frame", "<the user's words>"). `label_bottom=True` moves the
         label to the bottom border, `label_dx` slides it along the border."""
+        self._zone_frames = True
         va = "bottom" if label_bottom else "top"
         if label_dx >= 0:
             self.group(cid, label, x, y, w, h, C.STAGE, dashed=1, dash=MULTI_AZ_DASH,
@@ -819,6 +834,16 @@ class Diagram:
         return [(cid, shape) for cid, shape in self._shapes_used if shape not in names]
 
     # -------------------------------------------------------------------- save
+    def _labelled(self) -> list[str]:
+        """The cells, with the tier names (see _TIER_NAMES) of a picture that has zone frames or says no zones on any
+        subnet. Decided here because the frames and the other subnets come after the call."""
+        cells = list(self._cells)
+        for cid, tier in self._bare_tiers.items() if self._zone_frames or not self._zoned_subnets else ():
+            head = '<mxCell id="%s" value="' % cid
+            cells = [c.replace(head + 'Private subnet"', head + _esc("Private subnet<div>%s</div>" % tier) + '"', 1)
+                     for c in cells]
+        return cells
+
     def to_xml(self) -> str:
         return (
             '<mxfile host="Electron" version="29.6.1"%s>\n'
@@ -831,7 +856,7 @@ class Diagram:
             '        <mxCell id="1" parent="0" />\n'
             % (' asked="%s"' % " ".join(sorted(self._asked)) if self._asked else "",
                self.name, self.width + 60, self.height + 70, self.width, self.height)
-            + "\n".join(self._cells)
+            + "\n".join(self._labelled())
             + "\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>\n"
         )
 
@@ -914,16 +939,18 @@ class ContainerGrid:
     `right`, `bottom`, cx() and the rest: they come from what is declared.
 
     Ids for the edges: "cluster", "node-group" (a named one "node-group-<name>"), "node-1", "node-2", ..., and the
-    columns "dep-<name>" (EKS) or "svc-<name>" (ECS), "dep" or "svc" for one without a name. reference/layout.md -> "ECS and EKS in detail"."""
+    columns "dep-<name>" (EKS) or "svc-<name>" (ECS), "dep" or "svc" for one without a name. A name that stands in
+    several node groups, a DaemonSet, is "gpu/log" for cx() and the rest and "dep-gpu-log" for an edge. A second
+    grid on the page needs `prefix="osaka"`: its ids are "osaka-cluster", "osaka-dep-web". reference/layout.md -> "ECS and EKS in detail"."""
 
     PITCH = 100         # two Pods or tasks side by side
     COL_GAP = 60        # between two columns: room for the arrow from one to the next
     MAX_ICONS = 3       # so many of a kind in one row are drawn one by one; from 4 on it is one icon with ×N
 
-    def __init__(self, kind, x, y, label=None):
+    def __init__(self, kind, x, y, label=None, prefix=""):
         if kind not in ("eks", "ecs"):
             raise ValueError('ContainerGrid(%r): "eks" or "ecs"; Fargate is zone() instead of node()' % (kind,))
-        self.kind, self.x, self.y, self._label = kind, x, y, label
+        self.kind, self.x, self.y, self._label, self.prefix = kind, x, y, label, prefix
         self._groups: list[dict] = []
         self._frames = False        # node_group() was called: every group has its frame
         self._rows_are = None       # "node" or "zone"
@@ -935,6 +962,8 @@ class ContainerGrid:
         label ("Auto Scaling<div>group</div>" for ECS on EC2)."""
         if self._groups and not self._frames:
             raise ValueError("node_group() comes before the node() and column() calls of its group")
+        if self._groups and (not name or any(g["name"] in ("", name) for g in self._groups)):
+            raise ValueError('several node groups need a name each: node_group("general"), then node_group("gpu")')
         self._frames = True
         label = label or ("Node group<div><i>%s</i></div>" % name if name else "Managed<div>node group</div>")
         self._groups.append({"name": name, "label": label, "rows": [], "cols": []})
@@ -968,9 +997,26 @@ class ContainerGrid:
         empty. `kind` is the word over the name, "Deployment" or "ECS service" unless given ("StatefulSet",
         "DaemonSet"). `containers=["app", "log router"]` draws each Pod or task as a box with its containers in
         it, for a request that asks for them."""
+        if not isinstance(name or "", str):
+            raise ValueError("column(%r): the name comes first, column(\"web\", %r); for a service the request does not "
+                             "name write column(each=%r)" % (name, name, name))
+        def number(n):
+            return isinstance(n, int) and not isinstance(n, bool) and n >= 0
+        if not (number(each) or isinstance(each, (list, tuple)) and all(map(number, each))):
+            raise ValueError("column(%r, each=%r): the number of Pods or tasks in every row, 0 or more: 2, or one "
+                             "number per row: [2, 1]" % (name, each))
+        if kind is not None and not isinstance(kind, str):
+            raise ValueError('column(%r, kind=%r): the word over the name: kind="DaemonSet"' % (name, kind))
+        if containers is not None and (isinstance(containers, str) or not all(
+                isinstance(c, str) and c.strip() for c in containers)):
+            raise ValueError('column(%r, containers=%r): a list of names: containers=["app", "log router"]'
+                             % (name, containers))
         name = name or ""
         if not name and any(not c["name"] for g in self._groups for c in g["cols"]):
             raise ValueError("two columns without a name cannot be told apart: name them, or draw them as one")
+        if name and any(c["name"] == name for c in self._group()["cols"]):
+            raise ValueError("column(%r) is there already%s: one call per Deployment or service, with one number per "
+                             "row: each=[2, 1]" % (name, " in this node group" if self._frames else ""))
         self._group()["cols"].append({"name": name, "each": each, "containers": list(containers or []), "kind":
                                       kind or ("Deployment" if self.kind == "eks" else "ECS service")})
 
@@ -983,6 +1029,11 @@ class ContainerGrid:
         if col["name"]:
             return "%s<div><i>%s</i></div>" % (col["kind"], col["name"])
         return "Amazon ECS<div>service</div>" if col["kind"] == "ECS service" else col["kind"]
+
+    def _key(self, group, col) -> str:
+        """What tells a column from the others: its name, with the node group's before it where several have it."""
+        same = [c for g in self._groups for c in g["cols"] if c["name"] == col["name"]]
+        return "%s/%s" % (group["name"], col["name"]) if len(same) > 1 else col["name"]
 
     def _counts(self, group, col) -> list[int]:
         n = len(group["rows"])
@@ -1008,28 +1059,33 @@ class ContainerGrid:
         row_h = (160 if boxed else 120) if on_nodes else (140 if boxed else 80)
         row_gap, end = (50, 60) if on_nodes else (30, 26 if boxed else 30)
         top = self.y + (60 if on_nodes else 80) + (30 if self._frames else 0)
-        # Rows of two groups line up by zone: a slot is a zone and its how-manieth row in it.
-        slots: list[tuple] = []
-        for g in self._groups:
-            seen: dict = {}
+        # Rows of several groups line up by zone: a slot is a zone and its how-manieth row in it. A group with a row
+        # for all the zones, (2AZ), has its rows from the top.
+        def by_zone(g) -> list[tuple] | None:
+            out: list[tuple] = []
             for r in g["rows"]:
-                seen[r["az"]] = seen.get(r["az"], 0) + 1
-                if (r["az"], seen[r["az"]]) not in slots:
-                    slots.append((r["az"], seen[r["az"]]))
+                found = _ZONE_NAME.findall(str(r["az"]))
+                if len(found) != 1:
+                    return None
+                out.append((found[0], sum(z == found[0] for z, _ in out) + 1))
+            return out
+        slotted = [by_zone(g) for g in self._groups]
+        slots = list(dict.fromkeys(s for each in slotted for s in each or ()))
         zones = list(dict.fromkeys(z for z, _ in slots))
+        if len(self._groups) > 1:
+            zones.sort()
         slots.sort(key=lambda s: (zones.index(s[0]), s[1]))
+        places = [[slots.index(s) for s in each] if each else list(range(len(g["rows"])))
+                  for g, each in zip(self._groups, slotted)]
+        # Every column ends under the last row of all the groups, so that an arrow from one group to the next is one
+        # straight line, whatever the number of their nodes.
+        bottom = top + 60 + max(map(max, places)) * (row_h + row_gap) + row_h + end
         plan = {"groups": [], "top": top, "row_h": row_h}
         x = self.x + (30 if on_nodes or self._frames else 40)
-        for g in self._groups:
+        for g, at in zip(self._groups, places):
             gx = x
             x += 30 if self._frames else 0
             row_x = x
-            seen, at = {}, []
-            for r in g["rows"]:
-                seen[r["az"]] = seen.get(r["az"], 0) + 1
-                at.append(slots.index((r["az"], seen[r["az"]])))
-            if at != sorted(at) or at[0] != 0:
-                at = list(range(len(at)))
             ys = [top + 60 + i * (row_h + row_gap) for i in at]
             if on_nodes:                    # the row's name stands left of the first column
                 x += tens(GRICON_SIZE + 12 + 10 + max(self._text_w("%s %s" % (r["name"], zone_text(r["az"])),
@@ -1048,11 +1104,15 @@ class ContainerGrid:
                                      + max(self._text_w(self._unit(n, r["az"])) for n, r in zip(counts, g["rows"]))))
                     w = max(w, k * box_w + (k - 1) * 20 + 60)
                 w = tens(max(w, self.PITCH * k + 40, 150))
-                cols.append({"col": c, "counts": counts, "shown": shown, "x": x, "w": w, "pitch": pitch, "box_w": box_w})
+                cols.append({"col": c, "key": self._key(g, c), "counts": counts, "shown": shown, "x": x, "w": w,
+                             "pitch": pitch, "box_w": box_w})
                 x += w + self.COL_GAP
             x -= self.COL_GAP
+            for i, r in enumerate(g["rows"]):
+                if not on_nodes and not any(c["counts"][i] for c in cols):
+                    raise ValueError("no column has a Pod or task in zone(%r): leave that zone() out, or say all the zones "
+                                     "in one row, zone(\"1a, 1c\")" % r["az"])
             row_r = x + (30 if on_nodes else 0)
-            bottom = ys[-1] + row_h + end
             x = row_r + (30 if self._frames else 0)
             plan["groups"].append({"group": g, "x": gx, "w": x - gx, "row_x": row_x, "row_w": row_r - row_x, "ys": ys,
                                    "cols": cols, "bottom": bottom})
@@ -1063,13 +1123,18 @@ class ContainerGrid:
         return plan
 
     def _column(self, name) -> tuple[dict, dict]:
-        """The column with this name. Without a name: the only one there is."""
+        """The column with this name, or with "<node group>/<name>". Without a name: the only one there is."""
         every = [(g, c) for g in self._plan()["groups"] for c in g["cols"]]
-        for g, c in every:
-            if c["col"]["name"] == name or (not name and len(every) == 1):
-                return g, c
-        raise KeyError("no column %r; there is %s" % (name, ", ".join(
-            repr(c["name"]) for g in self._groups for c in g["cols"])))
+        if not name and len(every) == 1:
+            return every[0]
+        hits = [(g, c) for g, c in every if name in (c["key"], c["col"]["name"])] or [
+            (g, c) for g, c in every if name == "%s/%s" % (g["group"]["name"], c["col"]["name"])]
+        if len(hits) > 1:
+            raise ValueError("column %r stands in %d node groups; say which one: %s"
+                             % (name, len(hits), " or ".join('"%s"' % c["key"] for _, c in hits)))
+        if not hits:
+            raise KeyError("no column %r; there is %s" % (name, ", ".join(repr(c["key"]) for _, c in every)))
+        return hits[0]
 
     @property
     def right(self) -> int:
@@ -1141,43 +1206,54 @@ class ContainerGrid:
         name = "Amazon %s" % self.kind.upper()
         return ("%s<div>cluster</div>" if self._rows_are == "node" else "%s cluster<div><i>AWS Fargate</i></div>") % name
 
-    def _name_id(self, prefix, name) -> str:
-        return prefix + re.sub(r"[^\w-]+", "-", _TAG.sub("", str(name))).strip("-")
+    def _name_id(self, kind, name="") -> str:
+        """"dep" and a name -> "dep-<name>", behind the grid's own prefix."""
+        return "-".join(filter(None, (self.prefix, kind, re.sub(r"[^\w-]+", "-", _TAG.sub("", str(name))).strip("-"))))
 
     def draw(self, d) -> None:
         """Draw it on the Diagram `d`, after the subnet it stands in."""
         plan = self._plan()
-        d.frame("cluster", self._cluster_label(), self.x, self.y, plan["right"] - self.x, plan["bottom"] - self.y,
+        head = "dep" if self.kind == "eks" else "svc"
+        if self._name_id("cluster") in d._ids:
+            raise ValueError('this page has a ContainerGrid already: give this one a prefix, ContainerGrid(%r, %d, %d, '
+                             'prefix="osaka"); its ids are then "osaka-cluster", "osaka-%s-web"'
+                             % (self.kind, self.x, self.y, head))
+        ids: dict[str, str] = {}
+        for c in (c for g in plan["groups"] for c in g["cols"]):
+            cid = self._name_id(head, c["key"])
+            if cid in ids:
+                raise ValueError("columns %r and %r would both get the id %r: change one name" % (ids[cid], c["key"], cid))
+            ids[cid] = c["key"]
+        d.frame(self._name_id("cluster"), self._cluster_label(), self.x, self.y, plan["right"] - self.x, plan["bottom"] - self.y,
                 C.COMPUTE, gricon=self.kind)
         glyph, unit = ("container_1", "pod") if self.kind == "eks" else ("ecs_task", "task")
         nth = 0
         for g in plan["groups"]:
             name = g["group"]["name"]
             if self._frames:
-                d.frame(self._name_id("node-group-", name) if name else "node-group", g["group"]["label"], g["x"],
+                d.frame(self._name_id("node-group", name), g["group"]["label"], g["x"],
                         plan["top"] - 30, g["w"], g["bottom"] + 30 - (plan["top"] - 30), C.ASG,
                         gricon="group_auto_scaling_group")
             for r, y in zip(g["group"]["rows"], g["ys"]):
                 nth += 1
                 if self._rows_are == "node":
-                    d.group("node-%d" % nth, r["name"] + ("<div>%s</div>" % r["note"] if r["note"] else ""), g["row_x"],
+                    d.group(self._name_id("node", nth), r["name"] + ("<div>%s</div>" % r["note"] if r["note"] else ""), g["row_x"],
                             y, g["row_w"], plan["row_h"], C.COMPUTE, gricon="group_ec2_instance_contents", az=r["az"])
             for c in g["cols"]:
                 col = c["col"]
                 label = self._column_label(col)
                 box = (c["x"], plan["top"], c["w"], g["bottom"] - plan["top"])
                 if self.kind == "eks":
-                    d.stage(self._name_id("dep-", col["name"]) if col["name"] else "dep", label, *box)
+                    d.stage(self._name_id(head, c["key"]), label, *box)
                 else:
-                    d.frame(self._name_id("svc-", col["name"]) if col["name"] else "svc", label, *box, C.COMPUTE,
-                            gricon="ecs_service")
+                    d.frame(self._name_id(head, c["key"]), label, *box, C.COMPUTE, gricon="ecs_service")
                 cx = c["x"] + c["w"] // 2
                 for i, (r, y, count, shown) in enumerate(zip(g["group"]["rows"], g["ys"], c["counts"], c["shown"]), 1):
                     text = self._unit(count, r["az"])
                     step = c["box_w"] + 20 if col["containers"] else self.PITCH
                     for j in range(shown if count else 0):
                         ux = cx + (2 * j - (shown - 1)) * step // 2
-                        uid = self._name_id(unit + "-", "%s-%d-%d" % (col["name"], i, j + 1))
+                        uid = self._name_id(unit, "%s-%d-%d" % (c["key"], i, j + 1))
                         if not col["containers"]:
                             # the glyph 24 px under a node's border, and level with the containers beside it
                             d.icon(uid, glyph, text, ux - ICON // 2, y + {120: 24, 80: 0, 140: 38}.get(plan["row_h"], 44), C.COMPUTE)

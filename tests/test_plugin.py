@@ -621,6 +621,172 @@ def test_a_container_grid_counts_what_it_is_told(tmp_path):
     assert groups["node-group-gpu"] == ["Node", "group", "gpu"] and groups["node-3"] == ["GPU", "node", "1", "(1a)"]
 
 
+def _uneven(general: str, gpu: str, daemon=False) -> ContainerGrid:
+    """Two node groups with one node in each zone named: "acd" is 1a, 1c, 1d."""
+    g = ContainerGrid("eks", 140, 160)
+    for name, zones, cols in (("general", general, ("web", "api")), ("gpu", gpu, ("inference",))):
+        g.node_group(name)
+        for i, z in enumerate(zones, 1):
+            g.node("Node %d" % i, "1" + z)
+        for c in cols:
+            g.column(c)
+        if daemon:
+            g.column("log", kind="DaemonSet")
+    return g
+
+
+@pytest.mark.parametrize("general, gpu", [("a", "acd"), ("acd", "a"), ("ac", "c"), ("c", "ac"), ("a", "c")])
+def test_columns_of_node_groups_with_different_numbers_of_nodes_are_equally_tall(general, gpu, tmp_path):
+    """An arrow from one group to the next is one straight line, and needs no call of its own."""
+    g = _uneven(general, gpu)
+    assert g.cy("web") == g.cy("api") == g.cy("inference")
+    out = _grid_page(g, tmp_path)
+    assert not [f for f in lintmod.lint(out) if f[0] in "EW" and f[1] != "page-margin"], lintmod.lint(out)
+    cells = {c.id: c for c in check_case.load(out)[0]}
+    cols = [cells["dep-" + n].box for n in ("web", "api", "inference")]
+    assert len({(b[1], b[3]) for b in cols}) == 1
+    tops: dict[str, set] = {}
+    for c in cells.values():
+        if c.stencil == "group_ec2_instance_contents":
+            tops.setdefault(re.search(r"\((1.)\)", check_case._plain(c.value)).group(1), set()).add(c.box[1])
+    assert all(len(t) == 1 for t in tops.values())                     # the rows of a zone are level
+    assert [min(tops[z]) for z in sorted(tops)] == sorted(min(t) for t in tops.values())
+
+
+def test_a_name_in_two_node_groups_and_two_grids_on_a_page(tmp_path):
+    g = _uneven("ac", "ac", daemon=True)
+    cells = {c.id for c in check_case.load(_grid_page(g, tmp_path))[0]}
+    # what stands once keeps the id it always had
+    assert {"cluster", "node-1", "dep-web", "dep-inference", "dep-general-log", "dep-gpu-log", "pod-web-1-1",
+            "pod-gpu-log-2-1"} <= cells and "dep-log" not in cells
+    assert g.cx("general/log") < g.cx("inference") < g.cx("gpu/log") and g.cx("gpu/inference") == g.cx("inference")
+    for call in (lambda: g.cx("log"), lambda: g.cy("log"), lambda: g.drop(0, "log"), lambda: g.above("log"),
+                 lambda: g.below("log"), lambda: g.down("log", 0, 0), lambda: g.over("web", "log")):
+        with pytest.raises(ValueError, match='say which one: "general/log" or "gpu/log"'):
+            call()
+    with pytest.raises(KeyError):
+        g.cx("nothing")
+
+    def two(prefix):
+        d = Diagram(width=2400, height=900)
+        for x, pre in ((100, ""), (1200, prefix)):
+            grid = ContainerGrid("ecs", x, 160, prefix=pre)
+            grid.zone("1a, 1c")
+            grid.column("web")
+            grid.draw(d)
+        return set(re.findall(r'<mxCell id="([^"]+)"', d.to_xml()))
+    assert {"cluster", "svc-web", "task-web-1-1", "osaka-cluster", "osaka-svc-web", "osaka-task-web-1-1"} <= two("osaka")
+    with pytest.raises(ValueError, match="give this one a prefix"):
+        two("")
+
+
+def test_a_container_grid_refuses_names_it_cannot_tell_apart():
+    g = ContainerGrid("eks", 0, 0)
+    g.node_group("general")
+    with pytest.raises(ValueError, match="need a name each"):
+        g.node("Node 1", "1a")
+        g.column("web")
+        g.node_group("general")
+    with pytest.raises(ValueError, match="is there already in this node group"):
+        g.column("web")
+    clash = ContainerGrid("ecs", 0, 0)
+    clash.zone("1a")
+    clash.column("web api")
+    clash.column("web-api")
+    with pytest.raises(ValueError, match="change one name"):
+        clash.draw(Diagram(width=900, height=600))
+
+
+@pytest.mark.parametrize("args, kw, says", [
+    ((2,), {}, r'the name comes first, column\("web", 2\)'),
+    (([2, 1],), {}, r'the name comes first, column\("web", \[2, 1\]\)'),
+    (("api",), {"containers": "app"}, r'containers=\["app", "log router"\]'),
+    (("api",), {"containers": ["app", 2]}, r'containers=\["app", "log router"\]'),
+    (("api", -1), {}, "0 or more: 2, or one number per row"),
+    (("api", [1, -1]), {}, "0 or more: 2, or one number per row"),
+    (("api", "2"), {}, "0 or more: 2, or one number per row"),
+    (("api", 1.5), {}, "0 or more: 2, or one number per row"),
+])
+def test_column_refuses_a_wrong_call_and_says_the_right_one(args, kw, says):
+    g = ContainerGrid("ecs", 0, 0)
+    g.zone("1a")
+    with pytest.raises(ValueError, match=says):
+        g.column(*args, **kw)
+
+
+def test_a_zone_without_a_task_of_one_service_is_no_loose_box(tmp_path):
+    def grid(*each):
+        g = ContainerGrid("ecs", 140, 160)
+        g.zone("1a")
+        g.zone("1c")
+        for i, n in enumerate(each):
+            g.column("s%d" % i, n, containers=["app", "log router"] if i == 0 else None)
+        return g
+    for each in ((1, [1, 0]), (1, [0, 1]), ([1, 0], [0, 1])):
+        out = _grid_page(grid(*each), tmp_path)
+        assert not [f for f in lintmod.lint(out) if f[0] in "EW" and f[1] != "page-margin"], (each, lintmod.lint(out))
+    # a zone in which nothing runs is not a row: there the grid says what to write
+    with pytest.raises(ValueError, match=r"leave that zone\(\) out"):
+        grid([1, 0], [1, 0]).right
+
+    def by_hand(name, *bottoms):
+        """Two services 300 px high, each with one task whose top is given."""
+        d = Diagram(width=1000, height=700)
+        d.frame("cluster", "Amazon ECS<div>cluster</div>", 120, 160, 540, 400, C.COMPUTE, gricon="ecs")
+        for i, y in enumerate(bottoms):
+            d.frame("svc-%d" % i, "ECS service", 160 + 240 * i, 230, 200, 300, C.COMPUTE, gricon="ecs_service")
+            d.icon("task-%d" % i, "ecs_task", "Task", 236 + 240 * i, y, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return sorted(f[2].split(":")[0] for f in _findings(out, "W", "loose-box"))
+    assert by_hand("one", 310, 420) == []
+    assert by_hand("both", 310, 310) == ["svc-0", "svc-1"]              # nothing needs the height: still loose
+
+
+def test_a_deployment_is_no_part_of_one_node_and_a_pod_has_its_deployment(tmp_path):
+    def found(name, box, pods):
+        d = Diagram(width=1000, height=700)
+        d.group("vpc", "VPC", 40, 40, 900, 620, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 80, 100, 820, 520, "app", az="1a, 1c")
+        d.frame("cluster", "Amazon EKS<div>cluster</div>", 120, 160, 740, 420, C.COMPUTE, gricon="eks")
+        d.group("node", "Node", 160, 300, 660, 160, C.COMPUTE, gricon="group_ec2_instance_contents", az="1a, 1c")
+        if box:
+            d.stage("dep", "Deployment<div><i>api</i></div>", *box)
+        for i, x in enumerate(pods):
+            d.icon("pod-%d" % i, "container_1", "Pod", x, 340, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "container-levels")]
+    over = (460, 220, 180, 320)
+    assert not found("right", over, (526,))
+    assert not found("no-deployments", None, (526, 700))                 # Pods alone: the request named none
+    inside = found("inside", (460, 310, 180, 140), (526,))
+    assert len(inside) == 1 and "not part of one node" in inside[0]
+    outside = found("outside", over, (526, 700))
+    assert len(outside) == 1 and outside[0].startswith("pod-1 ") and "belongs to no Deployment" in outside[0]
+
+
+def test_a_picture_of_version_1_keeps_its_tier_names():
+    """Its generator relied on the default label; the picture is recognised by its zone frames, or by subnets of which
+    none says a zone. A picture in the current style never gets the names back."""
+    def labels(frames=False, new=None, **kw):
+        d = Diagram(width=1000, height=900)
+        for i, tier in enumerate(("public", "app", "data")):
+            d.subnet(tier, 100, 100 + 200 * i, 600, 160, tier, **kw)
+        if new:
+            d.subnet("new", 100, 700, 600, 100, "app", az=new)
+        if frames:
+            d.az("az-a", "Availability Zone<div>ap-northeast-1a</div>", 140, 40, 250, 700)
+        cells = {c.get("id"): c.get("value") for c in ET.fromstring(d.to_xml()).iter("mxCell")}
+        assert d.to_xml() == d.to_xml()
+        return [cells[t] for t in ("public", "app", "data")]
+    old = ["Public subnet", "Private subnet<div>application</div>", "Private subnet<div>data</div>"]
+    assert labels(frames=True) == labels() == labels(frames=True, new="1a, 1c") == old
+    assert labels(az="1a, 1c") == ["Public subnet (1a, 1c)"] + ["Private subnet (1a, 1c)"] * 2
+    assert labels(frames=True, label="Private subnet")[1:] == ["Private subnet"] * 2
+    assert labels(new="1a, 1c")[1:] == ["Private subnet"] * 2            # a zone on one: the current style, lint names the others
+
+
 def test_a_container_grid_one_row_and_the_side_exit():
     """Names without numbers are one row for all the zones; an icon beside such a low cluster may stand under it."""
     g = ContainerGrid("ecs", 140, 160)
@@ -725,6 +891,16 @@ def test_lint_wants_the_internet_gateway_on_the_border_of_its_vpc(tmp_path):
     assert "36 px" in found(240, 366, "alb")[0] and "x=276" in found(240, 366, "alb")[0]
     assert "x=276" in found(320, 366)[0]
     assert "y=216" in found(500, 180, "alb")[0]
+    # the nearest point of the outline, not of the lines through its sides: left of the VPC the row stays, however
+    # near the VPC's top it is, and following the message ends it
+    for x, y, vpc in ((126, 326, (300, 240, 500, 300)), (126, 262, (300, 240, 500, 300)), (900, 500, (300, 240, 500, 300)),
+                      (330, 120, (300, 240, 500, 300)), (200, 100, (300, 240, 500, 300)), (330, 366, (300, 240, 500, 300))):
+        says = found(x, y, "alb", vpcs=(vpc,))
+        assert len(says) == 1, (x, y, says)
+        to = {k: int(v) for k, v in re.findall(r"\b([xy])=(-?\d+)", says[0])}
+        assert not found(to.get("x", x), to.get("y", y), "alb", vpcs=(vpc,)), (x, y, says)
+    assert "ON the border, x=276;" in found(126, 326, "alb")[0]
+    assert "x=276, y=216 or further along that side" in found(200, 100, "alb")[0]
     # any side of the VPC, any size of the icon, an edge or none
     for x, y in ((276, 366), (776, 366), (500, 216), (500, 516)):
         assert not found(x, y, "alb") and not found(x, y)

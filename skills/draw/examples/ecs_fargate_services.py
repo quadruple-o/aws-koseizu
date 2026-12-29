@@ -7,7 +7,7 @@ one task.
 
   * On Fargate there is no machine to draw: each service is a closed box and every
     task names its zone. One row per zone (`grid.zone`). On EC2 the instances are
-    rows across the services: `eks_nodes_and_pods.py`.
+    rows across the services: `ecs_on_ec2.py`.
   * `ContainerGrid` works out the boxes, and the page is sized from the grid below
     ("the sums"): change what is declared, not a coordinate.
   * A task is a box with its containers in it only where the request asks for the

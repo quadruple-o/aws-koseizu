@@ -1,5 +1,5 @@
 ```release-note:note
-図の様式が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が新しい様式を求めないかぎり、その図の描き方を保ちます。
+図の様式が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が新しい様式を求めないかぎり、階層の名前（「application」「data」）も含めて、その図の描き方を保ちます。
 ```
 
 ```release-note:breaking-change
@@ -24,4 +24,8 @@ Amazon ECS をクラスター > サービス > タスク、Amazon EKS をクラ�
 
 ```release-note:feature
 `subnet()`、`service()`、`icon()`、`group()`、`frame()` に `az=` を足しました。`az="1a, 1c"` と渡すと、サブネットには `(1a, 1c)`、ほかには `(2AZ)` と書きます。
+```
+
+```release-note:enhancement
+lint に検査を 2 つ足しました。`gateway-off-border` は VPC の境界線から外れた internet gateway、`box-over-border` は収まるはずの枠からはみ出した箱を報告します。
 ```
