@@ -1473,6 +1473,19 @@ def test_icon_on_a_border_is_left_alone_where_a_mask_would_show(tmp_path):
     assert len(note) == 1 and "AFTER" in note[0][2]
 
 
+def test_lint_reports_a_two_headed_edge_that_shares_its_line(tmp_path):
+    def found(*heads, own_lane=False):
+        def wire(d):
+            d.edge("e1", "a", "b", (1, 0.5), (0, 0.5), arrows=heads[0])
+            way = {"points": [(924, 554)]} if own_lane else {"points": [(600, 554), (600, 354)]}
+            d.edge("e2", "c", "b", (1, 0.5), (0.5, 1) if own_lane else (0, 0.5), arrows=heads[1], **way)
+        return [f[2] for f in _findings(_three_icons(tmp_path, wire), "W", "edge-overlap")]
+    hits = found("both", "end")
+    assert len(hits) == 1 and hits[0].startswith("e1 has a head at both ends")
+    assert found("end", "both")[0].startswith("e2 has a head at both ends")
+    assert not found("end", "end") and not found("both", "both") and not found("both", "end", own_lane=True)
+
+
 def test_lint_does_not_report_a_fan_in_that_shares_its_way_in(tmp_path):
     def wire(d):
         d.edge("e1", "a", "b", (1, 0.5), (0, 0.5))

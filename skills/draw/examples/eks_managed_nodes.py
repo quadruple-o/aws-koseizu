@@ -79,6 +79,7 @@ CX_W, CX_R = SP - 120, SP + 120             # the Aurora writer and reader
 
 d.icon("ic-users", "users", "利用者", 30, Y_IN, C.DARK)
 d.service("ic-r53", "route_53", "Amazon Route 53", 230, Y_IN, C.NETWORK)
+# Centred ON the VPC border (430); its label crosses the border on purpose.
 d.icon("ic-igw", "internet_gateway", "internet<div>gateway</div>", 406, Y_IN, C.NETWORK)
 d.service("ic-alb", "elastic_load_balancing", "ALB", SP - 24, Y_IN, C.NETWORK, label_pos="right", az=ZONES)
 d.icon("ic-nat", "nat_gateway", "NAT gateway", 976, Y_IN, C.NETWORK, az=ZONES)

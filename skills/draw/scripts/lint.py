@@ -77,7 +77,8 @@ and reports, per file:
                          of each other for more than 10 px: the reader sees one line. (Two edges
                          with the same source - a bus sharing its trunk - or the same target -
                          a fan-in sharing its way in - are not reported, however long the
-                         shared stretch)
+                         shared stretch, unless one of them has a head at both ends and the
+                         other has not: the shared stretch then points both ways for both)
   W  edge-parallel-close two edges run side by side less than 8 px apart for more than 40 px:
                          at 1x they merge into one thick line
   I  edge-parallel-close ... 8 px or more but under 20 px apart for more than 100 px: a bundle.
@@ -1411,6 +1412,11 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if on_top > 10 and not related:
                 add("W", "edge-overlap", "%s and %s are drawn on top of each other for %d px; give each its "
                     "own lane" % (e1, e2, on_top))
+            two = [e for e in (e1, e2) if cells[e]["style"].get("startArrow", "none") != "none"]
+            if on_top > 10 and related and len(two) == 1:
+                add("W", "edge-overlap", "%s has a head at both ends and shares %d px with %s, so both seem to run "
+                    "both ways; give it one head (a worker that polls a queue points AT the queue) or its own lane"
+                    % (two[0], on_top, e2 if two[0] == e1 else e1))
             if close[0] > 40:
                 add("W", "edge-parallel-close", "%s and %s run %d px apart for %d px; they read as one "
                     "thick line (want %d or more, ~12 in a fan)" % (e1, e2, close[1], close[0], EDGE_GAP_MIN))

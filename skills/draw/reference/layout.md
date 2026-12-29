@@ -396,6 +396,9 @@ pull and the logs are the `cluster`'s:
     other column -> a service   points=grid.over("api", BX - 30, y): over the top and down the lane left
                                 of the endpoint box; from (0.5, 0), or (0.85, 0) with leave=0.85 when
                                 the load balancer's arrow has the top centre
+    a queue                     the column that puts jobs in AND the one that takes them out both point at the
+                                queue, one head each: the worker polls. Never arrows="both", the line they
+                                share would show api calling the worker
     column -> database          DB_X = grid.below("api", 440), the centre of the DB cluster frame under the
                                 column that uses it most; for every column that uses it
                                 points=grid.down("api", DB_X, Y_DB + 30), (0.5, 1) -> (0.5, 0)

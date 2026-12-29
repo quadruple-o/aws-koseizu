@@ -81,6 +81,7 @@ d.frame("db-cluster", "Aurora DB cluster", DB_X - 220, Y_DB + 60, 440, 225, C.DA
 Y_IN = 400
 d.icon("ic-users", "users", "利用者", 30, Y_IN, C.DARK)
 d.service("ic-r53", "route_53", "Amazon Route 53", 230, Y_IN, C.NETWORK)
+# Centred ON the VPC border (430); its label crosses the border on purpose.
 d.icon("ic-igw", "internet_gateway", "internet<div>gateway</div>", 406, Y_IN, C.NETWORK)
 d.service("ic-alb", "elastic_load_balancing", "ALB", ALB_X - 24, Y_IN, C.NETWORK, label_pos="right", az=ZONES)
 d.icon("ic-nat", "nat_gateway", "NAT gateway", X_ROW + W_ROW - 124, Y_IN, C.NETWORK, az=ZONES)
@@ -105,6 +106,7 @@ for cid, name in (("e6", "api"), ("e7", "worker")):
 d.edge("e8", "ic-db-w", "ic-db-r", (1, 0.5), (0, 0.5), dashed=1, label="レプリケーション", label_dy=-14)
 # api skips a column: over the top and down the lane left of the endpoint box, into the worker's line.
 d.edge("e9", "dep-api", "ic-sqs", (0.5, 0), (0, 0.5), points=grid.over("api", BX - 30, Y_Q))
+# The worker polls the queue, so its arrow points AT the queue, one head, and may share api's way in.
 d.edge("e10", "dep-worker", "ic-sqs", (1, 0.5), (0, 0.5))
 # The nodes pull the images: from the cluster frame, level with the icon.
 d.edge("e11", "cluster", "ic-ecr", grid.side(Y_Q + 146), (0, 0.5), dashed=1)

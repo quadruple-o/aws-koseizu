@@ -77,6 +77,7 @@ d.frame("db-cluster", "Aurora DB cluster", DB_X - 220, Y_DB + 60, 440, 225, C.DA
 Y_IN = 400
 d.icon("ic-users", "users", "利用者", 30, Y_IN, C.DARK)
 d.service("ic-r53", "route_53", "Amazon Route 53", 230, Y_IN, C.NETWORK)
+# Centred ON the VPC border (430); its label crosses the border on purpose.
 d.icon("ic-igw", "internet_gateway", "internet<div>gateway</div>", 406, Y_IN, C.NETWORK)
 d.service("ic-alb", "elastic_load_balancing", "ALB", ALB_X - 24, Y_IN, C.NETWORK, label_pos="right", az=ZONES)
 d.icon("ic-nat", "nat_gateway", "NAT gateway", X_ROW + W_ROW - 124, Y_IN, C.NETWORK, az=ZONES)
@@ -104,6 +105,7 @@ for cid, name in (("e7", "api"), ("e8", "worker")):
 d.edge("e9", "ic-db-w", "ic-db-r", (1, 0.5), (0, 0.5), dashed=1, label="レプリケーション", label_dy=-14)
 # api skips a column: over the top, from 0.85 because the load balancer's arrow has the top centre.
 d.edge("e10", "svc-api", "ic-sqs", (0.85, 0), (0, 0.5), points=grid.over("api", BX - 30, Y_Q, leave=0.85))
+# The worker polls the queue, so its arrow points AT the queue, one head, and may share api's way in.
 d.edge("e11", "svc-worker", "ic-sqs", (1, 0.5), (0, 0.5))
 # Logs and image pulls: one dashed line out of the cluster that forks in the lane left of the box.
 Y_OUT = Y_Q + 174
