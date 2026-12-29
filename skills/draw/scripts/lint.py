@@ -21,13 +21,12 @@ and reports, per file:
   W  resource-as-service a stencil that exists only as a resource (line-art) icon - cloudfront_functions,
                          lambda_function, queue ... - drawn with service(), the filled square AWS never
                          ships for it: use icon()
-A W that is there because the user asked for it - a CIDR on a subnet, zone frames - is reported as I with
-"asked for": the generator declares it with d.asked("<check>", "<the user's words>"). ASKABLE below lists
-the checks that are a question of style and can be asked for.
-
-  W  branding            a text carries the AWS wordmark, review line, copyright notice or a
-                         "not an official AWS publication" disclaimer, or the AWS Cloud box uses the
-                         logo form (group_aws_cloud_alt): reference/style.md -> "Branding"
+  W  aws-publication     a text claims the page is an AWS publication: the "AWS Reference Architecture"
+                         wordmark, the review line, Amazon's copyright notice. Stays out even when the
+                         request asks for it (reference/style.md -> "Branding")
+  W  branding            the AWS Cloud box uses the logo form (group_aws_cloud_alt), or a text carries a
+                         copyright line or a "not an official AWS publication" disclaimer: drawn only
+                         when the request asks for it (reference/style.md -> "Branding")
   W  account-id          a text carries a 12-digit account ID or an ARN: label accounts and roles
                          by what they are for (Production account)
   W  onprem-in-cloud     a Corporate data center / on-premises box, or a traditional_server /
@@ -113,6 +112,11 @@ the checks that are a question of style and can be asked for.
                          when the box is only as wide as its label needs beside an edge that enters at the
                          top centre; subnet tiers share one width, so one tier that needs it is enough
 
+A W that is there because the user asked for it - a CIDR on a subnet, zone frames - is reported as I with
+"asked for by the user": the generator declares it with d.asked("<check>", "<the user's words>"). ASKABLE
+below lists the checks that can be asked for. The other W are things that touch, overlap, run over each
+other or do not fit their place, the file's structure, and aws-publication: those are fixed whoever asks.
+
 Everything is an approximation:
   * text width = sum of per-character-class widths x fontSize (Helvetica-like: lower 0.52 em,
     upper 0.68, digit 0.56, space 0.28, CJK/fullwidth 1.0); line height = 1.2 x fontSize.
@@ -179,16 +183,21 @@ from awsdiagram import MULTI_AZ_DASH  # noqa: E402  the redundancy box's dash pa
 
 # The checks that ask for the house STYLE. The request may ask for something else, and then the request wins:
 # the generator declares it (Diagram.asked) and the finding becomes an I. Everything not listed here is a
-# drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it.
-ASKABLE = {"account-id", "agentcore-in-tile", "az-frame", "branding", "container-levels", "endpoint-fan-out",
-           "frame-restates-icon", "global-in-region", "lb-outside-subnet", "loose-box", "multi-az-many-icons",
-           "onprem-in-cloud", "page-margin", "stage-form", "stencil-superseded", "store-without-client",
+# drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it,
+# or a text that would pass the page off as an AWS publication.
+ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
+           "container-levels", "endpoint-fan-out", "frame-restates-icon", "global-in-region", "lb-outside-subnet",
+           "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
+           "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
            "zone-twins"}
+ASKED_FOR = "asked for by the user: "       # how a finding starts that asked() turned from W into I
 # "1a", "ap-northeast-1a", or a number of zones where their names are not known ("2 AZ").
-_ZONE = r"(?:(?:[a-z]{2}(?:-[a-z]+)+-)?\d[a-z]\b(?![-./])|\d\s*(?:つの)?\s*AZs?\b)"
-ZONE = re.compile(r"(?<![\w.-])" + _ZONE)
-ZONE_LIST = re.compile(r"(?<![\w.-])" + _ZONE + r"(?:\s*[,、/・]\s*" + _ZONE + r")*(?:\s*(?:のみ|only))?")
+# The borders name ASCII letters: \b and \w count a Japanese character as part of the word, and "1aのみ" is a zone.
+_ZONE = r"(?:(?:[a-z]{2}(?:-[a-z]+)+-)?\d[a-z](?![A-Za-z0-9_./-])|\d\s*(?:つの)?\s*AZs?(?![A-Za-z0-9_]))"
+ZONE = re.compile(r"(?<![A-Za-z0-9_.-])" + _ZONE)
+ZONE_LIST = re.compile(r"(?<![A-Za-z0-9_.-])" + _ZONE + r"(?:\s*(?:[,、/・と]|and\b)\s*" + _ZONE
+                       + r")*(?:\s*(?:のみ|だけ|only))?")
 
 # Boundaries can be dashed and carry a group icon too (a Region, an account, an
 # on-premises box), and two identical icons inside one of them is normal.
@@ -210,11 +219,13 @@ SUPERSEDED = {
 # purpose: a web ACL can be regional.
 GLOBAL_STENCILS = {"identity_and_access_management", "iam", "iam_role", "role", "iam_permissions",
                    "route_53", "cloudfront", "global_accelerator"}
-# Texts that make the file read as an AWS publication, and the disclaimers that
-# try to undo it (reference/style.md -> "Branding"). Matched case-insensitively
-# against every cell's text; tests/check_case.py uses the same list.
-BRANDING = ("Reference Architecture", "Reviewed for technical accuracy", "©",
-            "Amazon Web Services, Inc", "(c) Amazon", "All rights reserved",
+# Texts that pass the page off as an AWS publication: never on the page, whoever asks
+# (reference/style.md -> "Branding").
+AWS_PUBLICATION = re.compile(r"(?i)AWS\s+Reference\s+Architecture|Reviewed\s+for\s+technical\s+accuracy|"
+                             r"Amazon\s+Web\s+Services,?\s+Inc|(?:©|\(c\)|copyright)[\s\d,.\-–]*(?:by\s+)?(?:Amazon|AWS)\b")
+# Copyright lines and disclaimers that only the request puts there. Matched case-insensitively
+# against every cell's text; tests/check_case.py uses both lists.
+BRANDING = ("Reference Architecture", "©", "All rights reserved",
             "公式発行物", "公式のものではありません",
             "not an official AWS", "not affiliated with")
 ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
@@ -227,6 +238,11 @@ ONPREM_STENCILS = {"traditional_server", "office_building"}
 # Icons left without an edge on purpose (reference/layout.md -> "NAT gateways").
 UNWIRED_OK = {"nat_gateway"}
 AZ_STROKE = "#00A4A6"   # C.AZ: an az() box is the dashed teal group with no group icon
+
+
+def declared(path: str | Path) -> set[str]:
+    """The checks the generator declares with Diagram.asked()."""
+    return set((ET.fromstring(read_xml(path)).get("asked") or "").split())
 
 
 # ----------------------------------------------------------------- text metrics
@@ -361,7 +377,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
 
     def add(level, check, msg):
         if level == "W" and check in asked:
-            level, msg = "I", "asked for by the user: " + msg
+            level, msg = "I", ASKED_FOR + msg
         findings.append((level, check, msg))
 
     # ---- document structure: what draw.io needs before any geometry matters
@@ -502,14 +518,19 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     for cid in order:
         c = cells[cid]
         text = " ".join(html_lines(c["value"]))
+        claim = AWS_PUBLICATION.search(text)
+        if claim:
+            add("W", "aws-publication", "%s: the text carries %r, which passes the page off as an AWS publication; "
+                "take it out, also when the request asks for it, and say so in the hand-over "
+                "(reference/style.md -> \"Branding\")" % (cid, claim.group(0)))
         for b in BRANDING:
-            if b.lower() in text.lower():
-                add("W", "branding", "%s: the text carries %r; no AWS wordmark, review line, copyright notice "
-                    "or disclaimer goes on the page - the missing branding is what says the file is not an "
+            if not claim and b.lower() in text.lower():
+                add("W", "branding", "%s: the text carries %r; no copyright line or disclaimer goes on the page "
+                    "unless the request asks for it - the missing branding is what says the file is not an "
                     "AWS publication (reference/style.md -> \"Branding\")" % (cid, b))
         if str(c["style"].get("grIcon", "")) == "mxgraph.aws4.group_aws_cloud_alt":
-            add("W", "branding", "%s: group_aws_cloud_alt is the AWS logo; use group_aws_cloud, the cloud glyph "
-                "(reference/style.md -> \"Branding\")" % cid)
+            add("W", "branding", "%s: group_aws_cloud_alt is the AWS logo; use group_aws_cloud, the cloud glyph, "
+                "unless the request asks for the logo (reference/style.md -> \"Branding\")" % cid)
         if ACCOUNT_ID.search(text) or ARN.search(text):
             add("W", "account-id", "%s: the text carries a 12-digit account ID or an ARN; label accounts and "
                 "roles by what they are for (Production account, deploy role), unless the request asks "

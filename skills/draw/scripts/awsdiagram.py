@@ -309,7 +309,8 @@ class Diagram:
         lint then reports that check as I ("asked for") instead of W, so it does
         not hold up the hand-over. Only the checks in lint.ASKABLE - questions of
         style - can be asked for; a line through a label or two overlapping
-        icons is a defect whoever asked for the diagram, and raises here. The
+        icons is a defect whoever asked for the diagram, and raises here, and so
+        does a text that passes the page off as an AWS publication. The
         words stay in the generator; the diagram carries only the check's name."""
         import lint                                   # here, not at the top: lint imports this module
         if check not in lint.ASKABLE:

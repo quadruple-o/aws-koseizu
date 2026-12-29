@@ -144,6 +144,7 @@ def test_asked_takes_a_question_of_style_and_the_users_words(tmp_path):
         d.save(out)
         return out
     plain, wished = build("not-asked"), build("asked", "subnet-cidr")
+    assert lintmod.declared(wished) == {"subnet-cidr"} and not lintmod.declared(plain)
     assert _findings(plain, "W", "subnet-cidr") and not _findings(wished, "W", "subnet-cidr")
     assert "asked for by the user" in _findings(wished, "I", "subnet-cidr")[0][2]
     assert "社外秘" not in wished.read_text(encoding="utf-8")          # the words stay in the generator
@@ -153,6 +154,42 @@ def test_asked_takes_a_question_of_style_and_the_users_words(tmp_path):
     assert "declared as asked for, but the request does not: subnet-cidr" in msg
     msg = check_case.check({"lint": "clean", "asked": ["subnet-cidr"]}, cells, page, wished, None)[1]
     assert "declared as asked for" not in msg
+
+
+def test_every_W_can_be_asked_for_or_is_about_things_in_each_others_way():
+    """SKILL.md step 5 and layout.md say which W a request cannot ask for: things that touch, overlap or do not
+    fit their place, and a page passed off as an AWS publication. A new W has to be put on one side or the other."""
+    reported = set(re.findall(r'add\("W", "([a-z-]+)"', (SCRIPTS / "lint.py").read_text(encoding="utf-8")))
+    not_askable = {"structure", "aws-publication", "overlap", "edge-crosses-label", "edge-crosses-icon",
+                   "edge-through-label-face", "edge-overlap", "edge-parallel-close", "badge-near-edge",
+                   "badge-near-label", "label-crosses-border", "label-out-of-page", "text-overflow",
+                   "panel-intrusion"}
+    assert not lintmod.ASKABLE & not_askable
+    assert reported - lintmod.ASKABLE <= not_askable, reported - lintmod.ASKABLE - not_askable
+
+
+def test_the_request_can_have_a_panel_without_numbers_in_the_drawing(tmp_path):
+    """A wish about how it looks that used to be refused: asked() raised, and the only way to a clean build was to
+    draw the badges the user did not want."""
+    body = """from awsdiagram import C, Diagram
+d = Diagram(width=1200, height=400, panel_x=900, plain=False)
+d.service("fn", "lambda", "AWS Lambda", 100, 220, C.COMPUTE)
+d.service("db", "dynamodb", "Amazon DynamoDB", 400, 220, C.DATABASE)
+d.edge("e", "fn", "db", (1, 0.5), (0, 0.5))
+d.steps(["<b>AWS Lambda</b> が呼ばれる。", "<b>Amazon DynamoDB</b> に書く。"], y0=36, spacing=150)
+%s
+d.save()
+"""
+    def build(name, wish=""):
+        gen = tmp_path / (name + ".py")
+        gen.write_text(body % wish, encoding="utf-8")
+        r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+        assert r.returncode == 0, r.stdout + r.stderr
+        return r.stdout
+    out = build("numbers")
+    assert "W step-without-badge" in out and '    d.asked("step-without-badge", "<the words of the request>")' in out
+    out = build("no-numbers", 'd.asked("step-without-badge", "図の中に番号は要りません")')
+    assert "W step-without-badge" not in out and "I step-without-badge" in out and "NOTE:" not in out
 
 
 def test_est_lines_counts_a_div_as_a_line_break():
@@ -760,6 +797,21 @@ def test_lint_allows_one_tier_width_across_vpcs(tmp_path):
     assert build(900)
 
 
+@pytest.mark.parametrize("zones", ["1aのみ", "1a のみ", "1aと1c", "1a と 1c", "ap-northeast-1aのみ", "3 AZ構成", "2 つの AZ"])
+def test_lint_reads_zones_written_without_a_space(tmp_path, zones):
+    """In Python a Japanese character is a word character, so \\b does not end `1a` in 1aのみ."""
+    d = Diagram(width=900, height=500)
+    d.group("vpc", "VPC", 40, 40, 700, 300, C.VPC, gricon="group_vpc2")
+    d.subnet("sn", 80, 100, 620, 200, "data", az=zones)
+    d.service("db", "rds", "Amazon RDS", 360, 160, C.DATABASE, az=zones)
+    out = tmp_path / "zones.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "zone-missing")
+    assert lintmod.ZONE_LIST.sub("", zones).strip() in ("", "構成")
+    for not_a_zone in ("m5a.large", "t3a", "10.0.1.0/24", "ap-northeast-1", "v1a"):
+        assert not lintmod.ZONE.search(not_a_zone), not_a_zone
+
+
 def test_lint_reads_a_tier_that_sticks_out_of_its_vpc(tmp_path):
     """A half-finished layout: lint has to say what is wrong, not stop with a traceback."""
     d = Diagram(width=900, height=600)
@@ -809,7 +861,12 @@ def test_build_takes_a_W_the_request_asks_for(tmp_path):
     save = 'd.asked("page-margin", "A4 横の比率で、余白は広めに")\nd.save(sys.argv[1])'
     r = _py(SCRIPTS / "build.py", _generator(tmp_path, "wide", save=save), "--lint-only")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "NOT CLEAN" not in r.stdout and "asked for by the user" in r.stdout
+    assert "NOT CLEAN" not in r.stdout and "asked for by the user" in r.stdout and "NOTE:" not in r.stdout
+    # a declaration that no longer matches anything would hide the next slip of that kind: name it
+    stale = save.replace("d.save", 'd.asked("subnet-cidr", "CIDR も書いて")\nd.save')
+    r = _py(SCRIPTS / "build.py", _generator(tmp_path, "stale", save=stale), "--lint-only")
+    notes = [x for x in r.stdout.splitlines() if x.startswith("NOTE:")]
+    assert len(notes) == 1 and 'd.asked("subnet-cidr", ..) matches nothing' in notes[0]
     # what is not a question of style stops right there
     save = 'd.asked("overlap", "重なってもよい")\nd.save(sys.argv[1])'
     r = _py(SCRIPTS / "build.py", _generator(tmp_path, "overlap", save=save), "--lint-only")
@@ -855,6 +912,16 @@ def test_build_uses_its_own_builder_over_a_versioned_path(tmp_path):
     r = _py(SCRIPTS / "build.py", gen, "--lint-only")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "NOTE:" in r.stdout and "old-release" in r.stdout
+    # d.asked() reads lint.py: that one, too, is this skill's and not the old release's
+    (old / "lint.py").write_text("", encoding="utf-8")
+    save = 'd.asked("page-margin", "余白は広めに")\nd.save(sys.argv[1])'
+    gen = _generator(tmp_path, "pinned-asked", path_line="sys.path.insert(0, %r)" % str(old), save=save)
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0 and "asked for by the user" in r.stdout, r.stdout + r.stderr
+    # ... and the generator still finds a module of its own beside it
+    (tmp_path / "my_numbers.py").write_text("X = 100\n", encoding="utf-8")
+    r = _py(SCRIPTS / "build.py", _generator(tmp_path, "beside", path_line="import my_numbers"), "--lint-only")
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_build_ignores_a_copy_of_the_builder_beside_the_generator(tmp_path):
@@ -944,8 +1011,31 @@ def test_check_case_catches_branding(tmp_path):
     ok, msg = check_case.check({"no_branding": True}, cells, page, out, None)
     assert not ok and "group_aws_cloud_alt" in msg and "Reference Architecture" in msg
     # lint reports the same two things, so a branded diagram is NOT CLEAN before any case judges it
-    hits = " ".join(f[2] for f in _findings(out, "W", "branding"))
-    assert "group_aws_cloud_alt" in hits and "Reference Architecture" in hits
+    assert "group_aws_cloud_alt" in _findings(out, "W", "branding")[0][2]
+    assert "Reference Architecture" in _findings(out, "W", "aws-publication")[0][2]
+
+
+def test_the_logo_can_be_asked_for_and_the_marks_of_an_aws_publication_cannot(tmp_path):
+    """reference/style.md "Branding": the request gets the logo and its own copyright line; the wordmark, the review
+    line and Amazon's copyright notice stay out whoever asks."""
+    d = Diagram(width=600, height=400)
+    with pytest.raises(ValueError, match="not a question of style"):
+        d.asked("aws-publication", "AWS の著作権表示も入れて")
+
+    def build(name, footer):
+        d = Diagram(width=600, height=400)
+        d.group("c", "AWS Cloud", 20, 20, 500, 300, C.LINE, gricon="group_aws_cloud_alt")
+        d.footer(footer)
+        d.asked("branding", "AWS のロゴと著作権表示を入れて")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return out
+    out = build("own", "© 2026 Example Inc. All rights reserved.")
+    assert not _findings(out, "W", "branding") and not _findings(out, "W", "aws-publication")
+    assert len(_findings(out, "I", "branding")) >= 2
+    for i, text in enumerate(["© 2026, Amazon Web Services, Inc. or its affiliates. All rights reserved.",
+                              "AWS Reference Architecture", "Reviewed for technical accuracy December 1, 2026"]):
+        assert _findings(build("aws%d" % i, text), "W", "aws-publication"), text
 
 
 def test_lint_flags_a_disclaimer_an_account_id_and_an_arn(tmp_path):

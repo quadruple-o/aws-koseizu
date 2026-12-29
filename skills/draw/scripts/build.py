@@ -41,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from drawio_png import embed, extract  # noqa: E402
-from lint import ASKABLE, lint  # noqa: E402
+from lint import ASKABLE, ASKED_FOR, declared, lint  # noqa: E402
 
 
 def out_path(generator: Path, out: str | None) -> Path:
@@ -56,7 +56,7 @@ def out_path(generator: Path, out: str | None) -> Path:
 # Runs the generator the way `python <generator> <out.drawio>` would - same
 # argv, the generator's directory on sys.path (unless -P / PYTHONSAFEPATH is in
 # effect, as `python` itself does), __name__ == "__main__" - except that this
-# skill's awsdiagram is imported first, from this directory and nowhere else.
+# skill's awsdiagram and lint (which d.asked() reads) are imported first, from this directory and nowhere else.
 # A copy of the builder beside the generator, or a sys.path line pointing at
 # another copy (a versioned plugin cache path written by an older release) or
 # at a directory that is gone, then cannot change what is built, and a NOTE
@@ -69,6 +69,7 @@ sys.path.insert(0, here)
 import awsdiagram
 if len(sys.path) > 1 and sys.path[1] == "":
     sys.path[1] = gen_dir          # where `python -c` put "", `python <gen>` puts its directory
+import lint                        # after that line: lint puts its own directory on sys.path as well
 real = lambda p: os.path.normcase(os.path.realpath(p))
 mine = real(awsdiagram.__file__)
 before = set(sys.path)
@@ -121,6 +122,11 @@ def report(drawio: Path) -> tuple[int, list[str]]:
     print("== lint: %d findings (E=%d W=%d I=%d)" % (len(fs), *counts))
     for level, check, msg in fs:
         print("  %s %-24s %s" % (level, check, msg))
+    if not counts[0]:
+        used = {check for level, check, msg in fs if msg.startswith(ASKED_FOR)}
+        for check in sorted(declared(drawio) - used):
+            print('NOTE: d.asked("%s", ..) matches nothing in this drawing. Delete that line, or it hides the next '
+                  'slip of that kind.' % check)
     return counts[0], [check for level, check, _ in fs if level == "W"]
 
 
@@ -130,7 +136,8 @@ HAND_OVER_LAST = ("この図を直すときは、aws-koseizu:draw スキルを�
 
 
 def hand_over_language(xml: str) -> None:
-    """The last line of a clean build, because it is the last thing read before the hand-over is written.
+    """The last lines of a clean build, because they are the last thing read before the hand-over is written.
+    With a W left they come just above NOT CLEAN: after three rebuilds such a diagram is handed over too.
 
     SKILL.md asks for the hand-over in the language of the request. After an hour of English tool output and
     English reference files, about one run in twelve answered a Japanese request in English all the same. The
@@ -279,10 +286,9 @@ def main() -> None:
         print("wrote %s  %dx%d px  (canvas %dx%d, %sx)  diagram embedded, %d chars"
               % (out, im.width, im.height, w, h,
                  ("%g" % (ns.dsf * scale)).rstrip("."), len(xml)))
+        hand_over_notes(generator)
+        hand_over_language(xml)
         not_clean(warnings)
-        if not warnings:
-            hand_over_notes(generator)
-            hand_over_language(xml)
     except SystemExit:
         # A failed build leaves the previous artifact in place - which is right,
         # it is still a diagram - but say so, or it reads as the new one.

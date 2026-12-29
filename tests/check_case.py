@@ -104,9 +104,9 @@ EVALS = SKILL / "evals" / "evals.json"
 
 _CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿！-｠]")
 _TAG = re.compile(r"<[^>]+>")
-# The wordmark, the copyright line and the disclaimers that stand in for them: one
-# list, kept where lint.py reports it as W `branding` (reference/style.md -> "Branding").
-from lint import BRANDING as _BRANDING  # noqa: E402
+# The wordmark, the copyright line and the disclaimers that stand in for them: kept where lint.py
+# reports them as W `aws-publication` and `branding` (reference/style.md -> "Branding").
+from lint import AWS_PUBLICATION, BRANDING as _BRANDING, declared as _asked  # noqa: E402
 # Generic actors: their label is a role in the prose language by design (icons.md).
 _ACTORS = {"user", "users", "illustration_user", "illustration_users", "client", "mobile_client",
            "office_building", "traditional_server",
@@ -251,11 +251,6 @@ def _containers(cells: list[Cell], of) -> list[Cell]:
         elif c.kind == "group" and c.stencil in names:
             out.append(c)
     return out
-
-
-def _asked(drawio: Path) -> set[str]:
-    """The lint checks the generator declares with `d.asked()`."""
-    return set((ET.fromstring(read_xml(drawio)).get("asked") or "").split())
 
 
 def _stem(drawio: Path) -> str:
@@ -522,6 +517,9 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
         bad = []
         for c in cells:
             txt = _plain(c.value)
+            claim = AWS_PUBLICATION.search(txt)
+            if claim:
+                bad.append("%s contains %r" % (c.id, claim.group(0)))
             for b in _BRANDING:
                 if b.lower() in txt.lower():
                     bad.append("%s contains %r" % (c.id, b))
