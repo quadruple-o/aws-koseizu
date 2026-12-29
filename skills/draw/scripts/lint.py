@@ -65,6 +65,9 @@ and reports, per file:
                          application -> database path) has a bend outside the x-range of the tier
                          boxes: it runs down a lane beside the tiers instead of through them
                          (reference/layout.md -> "The application -> database path")
+  W  gateway-off-border  an internet gateway whose centre is not on the border of a VPC, although it stands
+                         in one or an edge of it leads into one. One that nothing ties to a VPC box is
+                         left alone, and so is one on the border of another VPC than its own
   W  global-in-region    an IAM / role / Route 53 / CloudFront / Global Accelerator icon sits inside a
                          Region box: global services belong to the account or the AWS Cloud, outside it
   I  icon-unwired        an icon with no edge to it or from it (nor to a box that holds it). Only NAT
@@ -195,11 +198,12 @@ from awsdiagram import MULTI_AZ_DASH  # noqa: E402  the redundancy box's dash pa
 # drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it,
 # or a text that would pass the page off as an AWS publication.
 ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
-           "container-levels", "endpoint-fan-out", "frame-restates-icon", "global-in-region", "lb-outside-subnet",
-           "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
+           "container-levels", "endpoint-fan-out", "frame-restates-icon", "gateway-off-border", "global-in-region",
+           "lb-outside-subnet", "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
            "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
            "zone-twins"}
+BORDER_TOL = 6                              # px an internet gateway's centre may be off the VPC border
 ASKED_FOR = "asked for by the user: "       # how a finding starts that asked() turned from W into I
 # "1a", "ap-northeast-1a", or a number of zones ("2AZ").
 # The borders name ASCII letters: \b and \w count a Japanese character as part of the word, and "1aのみ" is a zone.
@@ -641,6 +645,32 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if past > 1 and shared > 0.5 * (x1 - x0) * (y1 - y0):
                 add("W", "box-over-border", "%s sticks out %d px over the border of %s: move it in, or widen %s; 30 px "
                     "between the two borders (reference/layout.md -> \"Margins\")" % (cid, round(past), out, out))
+
+    # An internet gateway stands ON the border of its VPC (layout.md). Its VPC is the box it stands in or that an
+    # edge of it leads into; with neither nothing tells which VPC it belongs to, and it is left alone. Any side
+    # will do, and with several VPCs the border of any one of them.
+    for cid in order:
+        c = cells[cid]
+        if c["kind"] != "icon" or "box" not in c or "internet_gateway" not in (
+                str(c["style"].get(k, "")).replace("mxgraph.aws4.", "") for k in ("resIcon", "shape")):
+            continue
+        x0, y0, x1, y1 = c["box"]
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        ends = [cells[o]["box"] for e in cells.values() if e["kind"] == "edge" and cid in (e["src"], e["tgt"])
+                for o in (e["src"], e["tgt"]) if o != cid and o in cells and "box" in cells[o]]
+        own = [v for v in vpc_boxes if inside((mx, my, mx, my), v) or any(inside(b, v) for b in ends)]
+
+        def off(v):
+            """How far the centre is from the outline of the box."""
+            dx, dy = max(v[0] - mx, 0, mx - v[2]), max(v[1] - my, 0, my - v[3])
+            return math.hypot(dx, dy) or min(mx - v[0], v[2] - mx, my - v[1], v[3] - my)
+        if own and min(map(off, vpc_boxes)) > BORDER_TOL:
+            v = min(own, key=off)
+            side, at = min((("x", v[0]), ("x", v[2]), ("y", v[1]), ("y", v[3])),
+                           key=lambda s: abs((mx if s[0] == "x" else my) - s[1]))
+            add("W", "gateway-off-border", "%s stands %d px beside the border of its VPC: centre it ON the border, %s=%d; "
+                "its label crossing the line is intended" % (cid, round(off(v)), side,
+                                                             at - ((x1 - x0) if side == "x" else (y1 - y0)) / 2))
 
     def same_scope(a, b):
         """Both boxes in one VPC - or anywhere, in a diagram that draws none."""

@@ -1046,9 +1046,8 @@ that belongs to two places has its number at both.
 - Keep a badge off a border LINE too: it is drawn last, so it paints over the
   stroke and leaves a 36 px gap in the box. A node sitting just inside a
   boundary needs its badge pushed clear of it — `badge_near(.., "nw", dx=-30)`
-  on an internet gateway 20 px inside the VPC border, not the `dx=0` that
-  suits one centred on it (and the Region border then stands 10 px past that
-  badge, which reaches further left than the label).
+  on an icon 20 px inside the border, not the `dx=0` that suits an internet
+  gateway, which is centred on it.
 - Inside a stage box a `nw` / `ne` badge reaches 40 px above the glyph, so an
   icon row less than 80 px below the box top puts the badge on the centred
   label: keep the row at box top + 80 or more, or badge at `sw` / `se`.
@@ -1082,8 +1081,8 @@ icon.
   lint reports `edge-overlap` for two unrelated edges on one line and
   `edge-parallel-close` for two under 8 px apart (W) or under 20 px apart over
   a long run (I: fine for the fan out of one face, a reason to look otherwise).
-- An icon ON a border (an internet gateway on the VPC border) is drawn after
-  the box: the builder then puts the page colour behind its label, and behind
+- An icon ON a border (an internet gateway, whose centre is on the VPC border: lint
+  `gateway-off-border`) is drawn after the box: the builder then puts the page colour behind its label, and behind
   a round line-art glyph, so the border stops at the icon instead of running
   through the name. That works on an unfilled boundary only; do not put an
   icon on the border of a tinted subnet.

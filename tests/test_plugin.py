@@ -704,6 +704,39 @@ def test_a_column_without_a_name_says_only_what_it_is(tmp_path):
         grid("ecs", "", "")
 
 
+def test_lint_wants_the_internet_gateway_on_the_border_of_its_vpc(tmp_path):
+    n = iter(range(99))
+
+    def found(x, y, to=None, vpcs=((300, 240, 500, 300),), gricon="group_vpc2", asked=False, size=48):
+        d = Diagram(width=1700, height=900)
+        for i, box in enumerate(vpcs):
+            d.group("vpc%d" % i, "VPC", *box, C.VPC, gricon=gricon)
+        d.service("alb", "elastic_load_balancing", "ALB", 500, 366, C.NETWORK)
+        d.service("r53", "route_53", "Amazon Route 53", 60, 366, C.NETWORK)
+        d.icon("igw", "internet_gateway", "internet<div>gateway</div>", x, y, C.NETWORK, size=size)
+        if to:
+            d.edge("e", "igw", to, (1, 0.5), (0, 0.5))
+        if asked:
+            d.asked("gateway-off-border", "internet gateway は VPC の外に描いてください")
+        out = tmp_path / ("igw%d.drawio" % next(n))
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "gateway-off-border")]
+    # beside the border, with an edge into the VPC, or inside the VPC: the message says where it goes
+    assert "36 px" in found(240, 366, "alb")[0] and "x=276" in found(240, 366, "alb")[0]
+    assert "x=276" in found(320, 366)[0]
+    assert "y=216" in found(500, 180, "alb")[0]
+    # any side of the VPC, any size of the icon, an edge or none
+    for x, y in ((276, 366), (776, 366), (500, 216), (500, 516)):
+        assert not found(x, y, "alb") and not found(x, y)
+    assert not found(268, 358, "alb", size=64) and not found(276, 366, "alb", gricon="group_vpc")
+    # on the border of its own VPC with an edge into another one
+    two = ((300, 240, 500, 300), (900, 240, 500, 300))
+    assert not found(876, 366, "alb", vpcs=two)
+    # nothing tells which VPC it belongs to, or there is no VPC box: silent
+    assert not found(100, 700) and not found(200, 366, "r53") and not found(200, 366, "alb", vpcs=())
+    assert not found(240, 366, "alb", asked=True)
+
+
 def test_a_container_grid_refuses_what_it_cannot_draw():
     with pytest.raises(ValueError, match="zone.. instead of node"):
         ContainerGrid("fargate", 0, 0)
