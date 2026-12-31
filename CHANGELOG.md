@@ -11,6 +11,32 @@
 `python tools/changelog.py release <版>` がここに節を足します（[.changelog/README.md](.changelog/README.md)）。
 まだリリースしていない変更は `python tools/changelog.py preview` で見られます。1.0.0 の節だけは手で書いたものです。
 
+## [2.0.0] - 2026-12-31
+
+図の様式が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が新しい様式を求めないかぎり、階層の名前（「application」「data」）も含めて、その図の描き方を保ちます。`az=` も `label=` も渡さない `subnet()` は前の版と同じ名前を付け、ビルドがそのことを NOTE で知らせます。
+
+### 互換性のない変更
+
+- マルチ AZ の図から AZ の枠と「マルチ AZ 冗長化」の枠を無くしました。サブネットは階層ごとに 1 つの箱のまま、ラベルは `Private subnet (1a, 1c)` のように AZ の名前だけを添え、「application」「data」は付けません。アイコンは動いている AZ の数（`ALB (2AZ)`）、Aurora のライターのような一員は自分の AZ（`(1a)`）、1 つの AZ だけのサービスは `(1aのみ)` と書きます。同じ役割のもの（ロードバランサー、NAT gateway、タスク）はアイコン 1 つ、役割の違うもの（Aurora のライターとリーダー）は別々のアイコンです。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+- Amazon ECS をクラスター > サービス > タスク、Amazon EKS をクラスター > ノード > Pod の入れ子で描きます。EC2 起動タイプの ECS では、サービスの枠が EC2 インスタンスの箱をまたぎます。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+- 依頼に描き方の希望があれば、既定の様式より優先します。サブネットの CIDR、AZ の枠、AZ ごとのアイコン、アカウント ID、AWS のロゴなども、頼まれれば描きます。生成スクリプトは `d.asked("<lint の検査>", "<依頼の言葉>")` でそれを示し、その警告は引き渡しを止めません。シークレットと、AWS の公式発行物に見せる表示は、頼まれても描きません。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+
+### 追加
+
+- ノード、Pod、ECS のサービスやタスク、コンテナの数や名前を依頼に書くと、1 つずつ描きます。ノードは AZ ごとの行、Deployment と ECS サービスはノードをまたぐ列です。書かなければ 1 役割 1 アイコンの図です。例を 3 つ足しました（`eks_nodes_and_pods.py`、`ecs_fargate_services.py`、`ecs_on_ec2.py`）。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+- ビルダーに `ContainerGrid` を足しました。ノードと Deployment（ECS サービス）を宣言すると、すべての箱の位置を計算します。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+- `subnet()`、`service()`、`icon()`、`group()`、`frame()` に `az=` を足しました。`az="1a, 1c"` と渡すと、サブネットには `(1a, 1c)`、ほかには `(2AZ)` と書きます。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+
+### 変更
+
+- 作例ページ: 依頼文でタイトルと説明パネルを頼んでいる 2 つの作例（マルチ AZ の ECS、Transit Gateway のハイブリッド）を、タイトル・番号バッジ・説明パネル付きの図にしました。（[#3](https://github.com/quadruple-o/aws-koseizu/pull/3)）
+- lint に検査を 2 つ足しました。`gateway-off-border` は VPC の境界線から外れた internet gateway、`box-over-border` は収まるはずの枠からはみ出した箱を報告します。`label-crosses-border` は、枠の左上のアイコンを別の枠の線が横切るときも報告します。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
+- 作例ページの図を新しい様式で描き直し、ECS と EKS の詳しい例を 3 つ足しました。（[#6](https://github.com/quadruple-o/aws-koseizu/pull/6)）
+
+### 修正
+
+- 作例ページの説明パネル付きの図で、オレンジと赤のアイコンが同じ色になっていたのを直しました。（[#6](https://github.com/quadruple-o/aws-koseizu/pull/6)）
+
 ## [1.0.0] - 2026-12-18
 
 最初の公開版です。
@@ -31,4 +57,5 @@
 - 同梱の例 8 本: マルチ AZ の VPC、Amazon EKS、大きな既存環境の概要、サーバーレス、ハイブリッド接続、マルチリージョン DR、
   クロスアカウント CI/CD、Bedrock AgentCore。図は [docs/gallery.md](docs/gallery.md) で見られる。
 
+[2.0.0]: https://github.com/quadruple-o/aws-koseizu/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/quadruple-o/aws-koseizu/releases/tag/v1.0.0
