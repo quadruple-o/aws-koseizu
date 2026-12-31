@@ -191,7 +191,7 @@ write it**, as a comment block:
 ```
 
 `build.py` prints that block back at the end of every build. Every line
-of it goes into the hand-over (the names unchanged, the rest in the language
+of it goes into the hand-over, which is your final answer (the names unchanged, the rest in the language
 of the request), with the edges you left out and the sentence that a part
 can be drawn in detail on request
 (「注文の流れだけ、のように範囲を指定すると、その部分を 1 つずつのアイコンで描けます」).

@@ -188,9 +188,9 @@ def hand_over_notes(generator: Path) -> None:
         if inside and text.lstrip("# ").strip():
             block.append("    " + text.lstrip("#").strip())
     if block:
-        print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block - COPY every line below into the hand-over, all the "
-              "names in it (names unchanged, the rest in the language of the request). The reader does not open the "
-              "generator, so \"the names are recorded in the generator\" is not enough:")
+        print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block. The hand-over is YOUR FINAL ANSWER, the text the "
+              "user reads; nobody writes another one after it. COPY every line below into that answer, all the names in it "
+              "(names unchanged, the rest in the language of the request); \"the names are in the generator\" is not enough:")
         for b in block:
             print(b.encode("ascii", "backslashreplace").decode("ascii"))
 

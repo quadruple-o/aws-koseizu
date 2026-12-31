@@ -449,6 +449,9 @@ To poke at the viewer in a real browser instead, see
 
 ### 7. Ship
 
+"The hand-over" is your final answer: the text the user reads. Nobody writes
+another one after it, so what these pages say it carries is written there, in full.
+
 Hand over a build without an E whose render you have read: `<name>.drawio.png`
 and the generator `<name>.py`, and nothing else.
 The PNG opens in any viewer and reopens in draw.io as an editable diagram;
