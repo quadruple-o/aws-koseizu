@@ -302,11 +302,13 @@ def test_run_evals_prepare_does_nothing_without_a_setup(tmp_path):
 
 
 @pytest.mark.skipif(not RENDER, reason="builds a diagram (AWSDIAGRAM_TEST_RENDER=1)")
-def test_run_evals_prepare_builds_the_diagram_a_revision_starts_from(tmp_path):
+@pytest.mark.parametrize("cid, where", [("revise-existing", "tests/out/revise"),          # a shipped example
+                                        ("revise-earlier-style", "docs/arch")])          # tests/fixtures/version-1
+def test_run_evals_prepare_builds_the_diagram_a_revision_starts_from(cid, where, tmp_path):
     runner = _run_evals()
-    case = next(e for e in EVALS["evals"] if e["id"] == "revise-existing")
+    case = next(e for e in EVALS["evals"] if e["id"] == cid)
     given = runner.prepare(case, tmp_path)
-    png = tmp_path / "tests" / "out" / "revise" / "orders.drawio.png"
+    png = tmp_path / where / "orders.drawio.png"
     assert list(given) == [png] and given[png] == png.read_bytes()
     assert (png.parent / "orders.py").is_file()
     assert _py(SCRIPTS / "drawio_png.py", "--verify", png).returncode == 0
@@ -339,6 +341,21 @@ def test_pr_renders_l2_section_accepts_a_case_that_must_not_draw(tmp_path):
         drawio_png.embed((tmp_path / "blank.png").read_bytes(), _tiny(tmp_path).read_text(encoding="utf-8")))
     md, files = pr.l2_section(run, lambda p: "IMAGES/" + p)
     assert "**不合格**" in md and "描かないはずの依頼で図を描いた" in md and files
+
+
+@pytest.mark.skipif(not RENDER, reason="builds a diagram (AWSDIAGRAM_TEST_RENDER=1)")
+def test_a_build_with_a_W_left_still_prints_the_reminders_for_the_hand_over(tmp_path):
+    """SKILL.md step 5 hands a diagram over with a W that survived three rebuilds: the member lists and the sentences
+    to write around are printed then too, with NOT CLEAN after them."""
+    gen = tmp_path / "left.py"
+    gen.write_text("# HAND-OVER: aws_ecs_service x6: shop-a, shop-b\n"
+                   "from awsdiagram import C, Diagram\nd = Diagram(width=900, height=700, plain=False)\n"
+                   'd.service("fn", "lambda", "AWS Lambda<div><i>集計</i></div>", 100, 100, C.COMPUTE)\nd.save()\n',
+                   encoding="utf-8")
+    r = _py(SCRIPTS / "build.py", gen)
+    assert r.returncode == 0, r.stdout + r.stderr
+    at = [r.stdout.index(x) for x in ("HAND-OVER NOTES", "HAND-OVER LANGUAGE", "NOT CLEAN")]
+    assert at == sorted(at) and "shop-a, shop-b" in r.stdout
 
 
 def test_build_prints_back_the_generators_hand_over_block(tmp_path, capsys):

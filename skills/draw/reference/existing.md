@@ -43,15 +43,16 @@ is and say in the hand-over which state is missing.
 
 | Inventory | Becomes |
 | --- | --- |
-| `Region`, the zones on the subnet lines | The Region box, and one AZ column per zone that is listed - one zone is one column |
+| `Region`, the zones on the subnet lines | The Region box, and the zones in the labels (`az="1a, 1c"`): on each tier the zones of its subnets, on each icon the zones the inventory gives for it - a service in one zone only is `az="1aのみ"`. Terraform code that takes them from a variable: the number (`az="2AZ"`) |
 | `VPC` | One VPC box each. The CIDR goes on the VPC label as usual |
-| `subnets ... public / private / isolated`, with `holds:` | The tiers. A public group is the public tier; a private or isolated group that holds compute is the application tier; one that holds databases or caches is the data tier. Two groups with the same role are one tier. A tier is labelled by its role, not by the Terraform name or a CIDR |
-| `aws_nat_gateway`, `aws_internet_gateway` | NAT gateway icons in the public tier, one per zone it is in; the internet gateway on the VPC border. Only if listed |
+| `subnets ... public / private / isolated`, with `holds:` | The tiers. A public group is the public tier; a private or isolated group that holds compute is the application tier; one that holds databases or caches is the data tier. Two groups with the same role are one tier. A tier is labelled public or private with its zones, not by the Terraform name; CIDRs only when the request asks for them |
+| `aws_nat_gateway`, `aws_internet_gateway` | ONE NAT gateway icon in the public tier with the zones it is in; the internet gateway on the VPC border. Only if listed |
 | `aws_vpc_endpoint` lines | The ONE 「VPC エンドポイント経由」 box, holding the services that have an endpoint AND an edge or a call from something drawn (`ecr.dkr` + `ecr.api` are one ECR icon; `logs` is CloudWatch Logs). No endpoint lines: the same services sit outside the VPC without that box |
-| A line under `Resources` | One icon. `x2`, `x4` is still ONE icon in a `multi_az()` box when it spans zones; two icons only where the zones differ (`aws_rds_cluster_instance x2` with `writer=True/False` is the writer and the reader inside the cluster's frame) |
+| A line under `Resources` | One icon with its zones. `x2`, `x4` is still ONE icon; two only where the roles differ (`aws_rds_cluster_instance x2` with `writer=True/False` is the writer and the reader inside the cluster's frame, each with its own zone) |
+| `aws_db_instance` with `multi_az=True` | Two icons, *プライマリ* and *スタンバイ*, when the line says the primary's zone (`availability_zone=`); otherwise ONE icon with the sub-label *プライマリ／スタンバイ* and both zones - which one is where is then not in the state |
 | `BOX "Audit and security"` (`aws_guardduty_detector`, `aws_securityhub_account`, `aws_inspector2_enabler`, `aws_config_configuration_recorder`, `aws_cloudtrail` ...) | ONE stage box 「監査とセキュリティ」 under the VPC (under the last stage when there is no VPC), the services in one row in the order of the `BOX` line, no edge to the workload; a bucket the line lists is the trail's log bucket, last in the row, with the one arrow CloudTrail → S3 → `layout.md` "Audit and security services". In an overview too: these icons are never dropped |
-| `aws_ecs_cluster` + `aws_ecs_service` | One `ecs` icon per service; the cluster is not a second icon |
-| `aws_eks_cluster` + `aws_eks_node_group` | The cluster is the "Amazon EKS cluster" frame (`frame(gricon="eks")`) in the tier its subnets are, and the node groups are its node boxes, as `reference/layout.md` → "EKS cluster frame" draws them; no control plane icon unless the request is about it. **An edge listed from the `aws_eks_cluster` (a security group rule, an `IRSA role` or `Pod Identity role`) is what its Pods do: it leaves the cluster frame.** What Kubernetes itself creates - the load balancer of an Ingress, DNS records - is not in a state: do not draw one, and say so in the hand-over |
+| `aws_ecs_cluster` + `aws_ecs_service` | The cluster frame, a service frame per `aws_ecs_service` and its task, as `reference/layout.md` → "ECS and EKS" draws them. Two to four services: `ContainerGrid` ("ECS and EKS in detail") with ONE row, `grid.zone("1a, 1c")` or, on the EC2 launch type, `grid.node("EC2 instance", "1a, 1c")`, and a column per service. Task and node counts are drawn only when the request asks for them. Edges listed from or to the `aws_ecs_service` attach to its service frame |
+| `aws_eks_cluster` + `aws_eks_node_group` | The cluster is the "Amazon EKS cluster" frame (`frame(gricon="eks")`) in the tier its subnets are, the node group is the node box in it and the Pod stands in that, as `reference/layout.md` → "ECS and EKS" draws them; no control plane icon unless the request is about it. **An edge listed from the `aws_eks_cluster` (a security group rule, an `IRSA role` or `Pod Identity role`) is what its Pods do: it leaves the cluster frame.** What Kubernetes itself creates - the load balancer of an Ingress, DNS records - is not in a state: do not draw one, and say so in the hand-over |
 | `aws_cloudwatch_log_group` (any number) | One CloudWatch Logs icon |
 | `aws_acm_certificate`, `aws_secretsmanager_secret` with an edge | An icon when it fits (`arrows="none"` for a certificate on a load balancer); otherwise step text, and the hand-over says it was left out |
 | `not AWS` types | Outside the AWS Cloud box, if drawn at all |
@@ -60,7 +61,8 @@ is and say in the hand-over which state is missing.
 The main label of an icon is the AWS name, as always. The italic sub-label may
 carry the resource's own name from the state (*booking-app*): that is how a
 reader finds it in the console. No ARN, account ID, IP address or resource ID
-(`vpc-0abc...`) goes anywhere on the page.
+(`vpc-0abc...`) goes on the page unless the request asks for it; the inventory
+masks account IDs, so an account ID is drawn only as the request itself writes it.
 
 ## Edges: only what the evidence says
 
@@ -78,7 +80,7 @@ where the configuration connects two resources, and says how:
   into the line style. Terraform's `dependencies` are creation order and are
   not in the list for that reason.
 - `->` is an arrow in that direction, `--` an association (`arrows="none"`).
-- Solid and dashed follow the hard rule of SKILL.md: `log configuration`,
+- Solid and dashed follow SKILL.md → "Defaults": `log configuration`,
   `container image`, `replication` and `log subscription` are dashed, the rest
   solid.
 - **A line under `Edges` is not optional.** Count them, and count the edges
@@ -145,8 +147,10 @@ counts for you: above thirty resources that could each be an icon it prints
 `== LARGE ENVIRONMENT` and an OVERVIEW in place of the full lists.
 
 - **A `GROUP <type> xN` line is ONE icon.** Its main label is the service
-  name, its italic sub-label the count: `"Amazon ECS<div><i>サービス ×6</i></div>"`,
-  `"AWS Lambda<div><i>関数 ×8</i></div>"`, `"Amazon SQS<div><i>キュー ×5</i></div>"`.
+  name, its italic sub-label the count: `"AWS Lambda<div><i>関数 ×8</i></div>"`,
+  `"Amazon SQS<div><i>キュー ×5</i></div>"`. ECS services are an `icon()`,
+  `"Amazon ECS service<div><i>×6</i></div>"`, inside the cluster frame, and the
+  edges attach to that frame.
   Never one icon per member, and no member names on the page.
 - One type in two places is two groups (`GROUP aws_lambda_function x4 (in
   aws_subnet.app)` and `... x8 (outside the VPC)`): two icons, each where its
@@ -186,7 +190,7 @@ write it**, as a comment block:
 # not drawn - dead-letter queues x5: ...
 ```
 
-`build.py` prints that block back at the end of every clean build. Every line
+`build.py` prints that block back at the end of every build. Every line
 of it goes into the hand-over (the names unchanged, the rest in the language
 of the request), with the edges you left out and the sentence that a part
 can be drawn in detail on request

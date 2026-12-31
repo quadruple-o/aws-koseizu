@@ -31,11 +31,9 @@ run this skill in a subagent of its own, on Claude Haiku 5.5, whatever model
 the conversation uses: the skill is verified with that model, so that is the
 model that draws. Two things follow for you, the one reading this:
 
-- **The arguments may have been rewritten on the way in.** The conversation that called you is asked to pass the
-  user's words unchanged, but a model sometimes turns them into a design ("ALB in two AZs, CloudFront in front of
-  S3, ACM ..."). Draw what the requirements imply by step 1 of this skill, not every service such a paraphrase
-  lists: a service the standard picture does not include and no requirement asks for stays out, and the hand-over
-  says so.
+- **The arguments are the request.** Every service, relation and way of drawing they name is drawn as they say; what
+  they leave open is yours to fill in by step 1, and nothing beyond that. The conversation that called you was asked
+  to pass the user's words unchanged.
 - **You see none of the conversation.** The request is the arguments at the
   end of this text, and nothing else. For a revision they must name the
   `.drawio.png` (its generator is beside it) and say what to change; for an
@@ -47,6 +45,23 @@ model that draws. Two things follow for you, the one reading this:
   directory, not a folder you make up: the user looks for the files where they are working.
 - **You cannot ask the user anything.** Decide as step 1 says, and report each
   decision in the hand-over so that it can be overruled.
+
+## The request wins
+
+Everything this skill says about how a diagram looks - tiers, zones, levels, labels, spacing - is the **default**,
+for what the request does not say. When the request says how something is to be drawn (CIDRs on the subnets,
+Availability Zone frames, one icon per zone, an account ID in a label), draw it that way: do not refuse, do not talk
+the user out of it, do not draw the default beside it. When lint then reports a W for exactly that, declare it before
+`d.save()` with the user's own words, and the W no longer counts:
+
+```python
+d.asked("subnet-cidr", "サブネットに CIDR も書いてください")
+```
+
+`reference/layout.md` → "When the request asks for something else" has the common wishes and how each is drawn. A W the
+request does not ask for is a slip of yours: fix the drawing, never declare it. Two things stay out even when asked for,
+and the hand-over says so: secrets, and text that passes the page off as an AWS publication (`reference/style.md` →
+"Branding").
 
 ## Requirements
 
@@ -67,14 +82,14 @@ Copy this checklist into your reply and tick it as you go:
 
 ```
 Diagram progress:
-- [ ] 1 Architecture settled (services, AZ count, what sits inside the VPC)
+- [ ] 1 Architecture settled (services, zones, what sits inside the VPC; how the request wants things drawn)
       (revision: generator found, regenerated + diffed, baseline rendered)
       (existing environment: scripts/inventory.py run, reference/existing.md read)
 - [ ] 2 Language settled: Japanese prose, AWS names verbatim (English if asked);
       form settled: the picture alone (plain=True), or with title and steps if asked
 - [ ] 3 Layout planned: boundaries, lanes, one face per edge
 - [ ] 4 Generator written; unfamiliar stencil names probed first (scripts/probe.py)
-- [ ] 5 scripts/build.py run: lint clean of E and W, .drawio.png written
+- [ ] 5 scripts/build.py run: no E; each W fixed, or asked for by the request
 - [ ] 6 The .drawio.png Read, every inspection item passes — else fix the
       generator and go back to 5
 - [ ] 7 Shipped: the .drawio.png and the .py, judgement calls reported
@@ -82,8 +97,9 @@ Diagram progress:
 
 ### 1. Settle the architecture
 
-Ask only what changes the picture: which services, how many AZs, what has to be
-inside the VPC. Do not ask about styling — this skill fixes it.
+Settle what changes the picture: which services, which Availability Zones, what
+has to be inside the VPC - and note every sentence of the request that says how
+something is to be drawn ("The request wins"). The defaults decide the rest.
 
 **Does the request name `.tfstate` files, a directory or repository of
 Terraform code, or ask for the environment as it is?** Then the architecture is read, not
@@ -118,7 +134,7 @@ gateway. Do not send it back with questions: fill in the standard picture —
 **two** Availability Zones in the Region the user names (ap-northeast-1 otherwise),
 an internet-facing ALB in the public tier, one ECS service on Fargate in the
 application tier, an Aurora PostgreSQL writer and reader in the data tier, a
-NAT gateway per zone, ECR (the container images) over a VPC endpoint,
+NAT gateway in each zone, ECR (the container images) over a VPC endpoint,
 Route 53 when the app has a domain — and list every choice you made in the
 hand-over (step 7) so the user can overrule it. Fill in only what the
 requirements imply: S3 goes in when the app stores files (static assets,
@@ -126,41 +142,45 @@ uploads), Bedrock, a cache or a queue when the brief asks for generative AI,
 caching or asynchronous work — never as part of the standard picture.
 **ECR comes with every ECS service, also when the request lists its services
 and ECR is not among them** (「S3 と Bedrock は VPC エンドポイント経由」 still
-gets ECR in that endpoint group): a container has to pull its image from
-somewhere, so ECR is part of what "ECS" means, not an extra. The S3
+gets ECR in that endpoint group), unless it says to leave ECR out: a container
+has to pull its image from somewhere, so ECR is part of what "ECS" means, not
+an extra. The S3
 gateway endpoint that ECR needs for its image layers is step text, not an
-S3 icon. "Survives an AZ failure" / 「AZ 障害でも止まらない」 means TWO zones:
-draw a third only when the brief gives the number three - the grid, the
-corridor and the redundancy boxes in `reference/layout.md` are for two. And
-say in words what a requirement chose: 「PostgreSQL 互換」 becomes *Aurora
-PostgreSQL* in the step text (or the italic sub-label), not a bare "Amazon
-Aurora" that leaves the reader to guess the engine. Ask only when two readings give different
-pictures: a serverless rather than a container platform, an existing VPC to
-draw into, a second Region.
+S3 icon. "Survives an AZ failure" / 「AZ 障害でも止まらない」 means TWO zones
+(`1a, 1c`), and three (`1a, 1c, 1d`) only when the brief gives the number
+three. And say in words what a requirement chose: 「PostgreSQL 互換」 becomes
+*Aurora PostgreSQL* in the step text (or the italic sub-label), not a bare
+"Amazon Aurora" that leaves the reader to guess the engine.
 
-Sanity-check the architecture and say so if it is wrong (an ECS service inside a VPC is ONE
-filled `ecs` square on the corridor labelled *サービス*, in a `multi_az()`
-redundancy box — never one square per AZ, which reads as two services, and
-never a cluster frame around a service frame around a task, which is three
-names for one thing; a load balancer is the same picture, one
-`elastic_load_balancing` square in a redundancy box, inside the public tier
-when it is internet-facing; the NAT gateways sit in the public tier too, one
-per zone; regional services like S3, ECR and Bedrock are reached over VPC
-endpoints rather than the NAT gateway — drawn as ONE group (a `stage()` box
-labelled 「VPC エンドポイント経由」) reached by ONE arrow from the calling icon,
-with no endpoints glyph and no callout; Route 53, CloudFront and
-WAF are global and sit outside the Region box, and so does IAM: a role belongs
-to its ACCOUNT box, never to the Region box inside it; something the request
-does not place on AWS - an in-house API, an on-premises system, a SaaS - sits
-outside the AWS Cloud box altogether).
+**What goes where**, unless the request says otherwise. An architecture that
+looks wrong to you is still drawn as asked, and the hand-over says what you would
+change.
 
-A VPC is split into **tiers, not CIDRs**: a public tier, a private application
-tier and a private data tier, ONE filled `subnet()` box per tier — not one per
-Availability Zone — stacked as rows, each crossing the corridor between the two
-AZ columns.
-Settle which tier every resource lives in, and which resources are one thing
-spanning the zones (one icon on the corridor) rather than one per zone: that,
-not the address plan, is what the diagram has to show.
+- A VPC is split into **tiers**: public, private application, private data - ONE
+  filled `subnet()` box per tier. There is no Availability Zone frame.
+- **Zones are in the labels.** Pass their names, `az="1a, 1c"`, to every `subnet()`
+  and every icon in a tier; the builder writes `Private subnet (1a, 1c)` on the
+  tier and `ALB (2AZ)` on the icon. A service in a single zone is `az="1aのみ"`.
+  The **same role is ONE icon** with all its zones - the load balancer, the task,
+  the NAT gateway; **different roles are separate icons**, each with its own zone
+  (Aurora writer `az="1a"`, reader `az="1c"`).
+- **ECS and EKS show their levels**: ECS cluster > service > task; EKS cluster >
+  Node > Pod; on the EC2 launch type the service crosses the EC2 instance box
+  (copy `ecs_on_ec2.py`). One icon per role is the default.
+- **Nodes, instances, Pods, tasks and containers are drawn one by one only when the
+  request gives their number or names, names two or more services or Deployments, or
+  asks for the detail.** Then the machines are rows, the services or Deployments
+  columns across them, and `ContainerGrid` computes the boxes: `reference/layout.md`
+  → "ECS and EKS in detail". Never invent an instance type, a replica count or a name
+  the request does not give.
+- An internet-facing load balancer and the NAT gateway sit in the public tier.
+- S3, ECR, Bedrock and other regional services are reached over VPC endpoints
+  rather than the NAT gateway: ONE `stage()` box labelled 「VPC エンドポイント経由」
+  reached by ONE arrow, no endpoints glyph, no callout.
+- Route 53, CloudFront and WAF are global: outside the Region box. So is IAM: a
+  role belongs to its ACCOUNT box.
+- What the request does not place on AWS - an in-house API, an on-premises system,
+  a SaaS - sits outside the AWS Cloud box.
 
 **Revising an existing diagram?** Its generator is `<same name>.py` beside the
 `.drawio.png`. Rebuild it into the scratchpad and `diff` against the shipped
@@ -170,8 +190,13 @@ PNG as a baseline, then edit the generator and rebuild; never patch the XML.
 An older generator may put a versioned plugin path on `sys.path`
 (`.../plugins/cache/aws-koseizu/aws-koseizu/<version>/skills/draw/scripts`);
 `build.py` builds with its own builder anyway and prints a NOTE naming that
-line. Delete the line, and say in the hand-over what the current house style
-changed in the picture.
+line. Delete the line. **Change what the request asks for and leave the rest of
+the picture as it is**: a diagram with Availability Zone frames, redundancy boxes,
+tier names on its subnets or ECS as one icon was drawn in an earlier style, and it
+keeps them unless the request asks for the current one: leave its `subnet()` calls
+without `az=`, and declare each check the build then names
+(`d.asked("az-frame", "既存の図のまま")`). A `d.asked(..)` line whose reason the change takes
+away goes too: a NOTE from the build names each one that matches nothing any more.
 No generator? Rebuild one from the extracted XML (every cell is a direct child
 of the layer with absolute geometry, so it maps one-to-one onto builder
 calls), confirm the render matches, then make the change.
@@ -183,18 +208,18 @@ Prose is Japanese by default; AWS names stay English, verbatim:
 | Part | Language |
 | --- | --- |
 | Title, subtitle, step panel, note | 日本語 |
-| Italic role sub-label under an icon (*ライターインスタンス*, *サービス（AWS Fargate）*) | 日本語 |
+| Italic role sub-label under an icon (*ライター*, *注文 API*) | 日本語 |
 | Stage boxes that are not AWS boundaries (取り込み, 可視化), generic actors (利用者, オンプレミス) | 日本語 |
-| **An icon's main label** — the AWS service or resource name | **English, verbatim**, under the glyph (to the right of a corridor icon whose flow drops straight down). One exception: a load balancer is labelled `ALB` / `NLB` |
+| **An icon's main label** — the AWS service or resource name | **English, verbatim**, under the glyph (to the right of an icon on the spine whose flow drops straight down). One exception: a load balancer is labelled `ALB` / `NLB` |
 | The stage box around the services reached over VPC endpoints | 日本語 「VPC エンドポイント経由」 (English diagram: "via VPC endpoints") |
-| Boundary labels (AWS Cloud, VPC 10.0.0.0/16, Public subnet, Private subnet / application, Availability Zone ap-northeast-1a, Shared services VPC, Production account) | English |
+| Boundary labels (AWS Cloud, VPC 10.0.0.0/16, Public subnet, Private subnet, Amazon ECS cluster, Shared services VPC, Production account) and the zones, `(1a, 1c)`, `(2AZ)` | English; only `(1aのみ)` is Japanese ("1a only" in an English diagram) |
 
 Never translate an AWS name or bolt a Japanese word onto it; the role goes in
 the italic sub-label:
 
 ```
-✗  "Amazon ECS サービス"    ✗  "Amazon Aurora ライターインスタンス"    ✗  "インターネットゲートウェイ"
-✓  "Amazon ECS<div><i>サービス（AWS Fargate）</i></div>"                ✓  "internet gateway"
+✗  "Amazon ECS サービス"    ✗  "Amazon Aurora ライター"    ✗  "インターネットゲートウェイ"
+✓  "Amazon Aurora<div><i>ライター</i></div>"                ✓  "internet gateway"
 ```
 
 `label_above=True` and `label_pos="right"` each need a reason
@@ -238,22 +263,15 @@ and **which face of each node carries which edge**. Every arrowhead lands on the
 centre of a face, and a label under an icon blocks its bottom face — that one
 constraint decides most of the layout.
 
-- **VPC diagram** → layout.md "The grid": AZs on COLUMNS, tiers on ROWS that
-  cross them, a 180 px corridor column between the AZ boxes. One `subnet()` per
-  tier for the whole VPC, stacked, labelled by the tier → "Subnet tiers"; the
-  public tier holds the load balancer on its first icon row and a NAT
-  gateway in each zone half on a second → "Load balancers". A NAT gateway is
-  drawn and left unwired → "NAT gateways". Stacking the tiers leaves the right
-  of the page for the services reached over VPC endpoints, grouped in one box
-  and reached by one arrow → "Regional services reached over VPC endpoints".
-  The application → database path goes DOWN the corridor from the ECS service
-  and forks inside the data tier, just above the database icons → "The
-  application -> database path". Everything that spans the AZs is ONE icon
-  centred on the corridor → "One icon per logical resource", wrapped in a grey
-  dashed `multi_az()` box that says it runs in every zone → "Redundancy boxes";
-  a `frame()` in the service's colour is only for a resource that holds several
-  DIFFERENT icons, such as an Aurora DB cluster → "Frames: a resource that
-  holds several icons". Two VPCs or a hub such as Transit
+- **VPC diagram** → layout.md "The grid": the tiers are rows, one `subnet()` per
+  tier → "Subnet tiers", "Zone labels", "One icon per role". The request runs down the
+  spine, the tiers' centre line: load balancer → "Load balancers", then the ECS
+  service frame or the EKS cluster frame → "ECS and EKS" (numbers or names of nodes,
+  Pods, services, tasks: "ECS and EKS in detail"), then the database, whose
+  path forks just above the writer and the reader → "The application -> database
+  path". The NAT gateway stands in the public tier without a line → "NAT gateways".
+  The right of the page is for the services reached over VPC endpoints → "Regional
+  services reached over VPC endpoints". Two VPCs or a hub such as Transit
   Gateway → "Hub and several VPCs". CI/CD or other services outside the VPC →
   "Services outside the VPC" (a band across the top of the Region, above the VPC).
   GuardDuty, Security Hub, Inspector, Config, CloudTrail and the like → "Audit
@@ -279,17 +297,22 @@ constraint decides most of the layout.
 ### 4. Write the generator
 
 Copy the closest example in `examples/` and edit it; each docstring carries its
-grid numbers:
+grid numbers. The example is a layout, not a list of services: in a new diagram,
+S3, Bedrock and any other service that the request neither names nor implies goes
+out. The standard picture above (load balancer, NAT gateways, ECR with ECS) stays:
 
 | Example | Covers |
 | --- | --- |
-| `multi_az_alb_ecs_aurora.py` | multi-AZ VPC, three tiers spanning both zones: one load balancer icon and one ECS service icon on the corridor, each in a redundancy box → one drop down the corridor from the ECS box that forks above the Aurora DB cluster frame's writer and reader in their zone halves, a NAT gateway per zone in the public tier, the load balancer's label to the right of its glyph so the drop to ECS is one straight line, S3 / ECR / Bedrock in one "via VPC endpoints" box reached by one arrow, Route 53 outside the Region |
+| `multi_az_alb_ecs_aurora.py` | multi-AZ VPC with ECS on Fargate: three tiers with their zones in the labels, one ALB and one NAT gateway icon `(2AZ)`, ECS cluster > service > task, one drop down the spine that forks above the Aurora writer (1a) and reader (1c), S3 / ECR / Bedrock in one "via VPC endpoints" box reached by one arrow, Route 53 outside the Region |
 | `serverless_api.py` | no VPC: CloudFront → API Gateway → Lambda → DynamoDB, stage boxes |
 | `hybrid_dx_vpn_tgw.py` | Direct Connect / VPN → Transit Gateway → two VPCs, on-premises box |
 | `multi_region_dr.py` | two Regions side by side, Route 53 failover, Aurora Global Database, S3 replication |
 | `multi_account_cicd.py` | three accounts: tooling → dev / prod, cross-account IAM roles in the account's band OUTSIDE the Region box, shared ECR |
 | `agentcore_agent.py` | Bedrock AgentCore: Runtime / Gateway / Memory / Identity as plain icons, Cognito, Knowledge Bases, an in-house API in a Corporate data center box outside the AWS Cloud |
-| `eks_managed_nodes.py` | Amazon EKS: ALB → Pods → Aurora in a multi-AZ VPC; ONE "Amazon EKS cluster" frame (`gricon="eks"`) in the private application tier crossing both zones, with a managed node (`group_ec2_instance_contents`) and its Pod in each zone half, and no control plane (drawn only when the request is about it); the ALB, the database path and the endpoint arrow all on the cluster frame |
+| `eks_managed_nodes.py` | the same VPC with Amazon EKS: cluster frame > one Node box (Amazon EC2, `(2AZ)`) > Pod, no control plane (drawn only when the request is about it); the ALB, the database path and the endpoint arrow all on the cluster frame |
+| `eks_nodes_and_pods.py` | EKS in DETAIL, `ContainerGrid`: two nodes in a managed node group as rows, three Deployments as columns, their Pods where they cross, a queue in the endpoint box. Also the one to copy for two node groups |
+| `ecs_on_ec2.py` | ECS on the EC2 LAUNCH TYPE, one icon per role, `ContainerGrid`: one `EC2 instance (2AZ)` box as a row, the service as a column across it, the task where they cross. For several instances or services add rows and columns |
+| `ecs_fargate_services.py` | ECS on Fargate in DETAIL, `ContainerGrid`: three services with their tasks, one row per zone, the two containers of a task, one ALB in front of two services |
 | `existing_overview.py` | overview of a LARGE existing environment (`inventory.py` prints `== LARGE ENVIRONMENT`): one icon per `GROUP` line with the count in the sub-label (*サービス ×6*), a second icon row in the data tier, the endpoint box that takes ONE arrow per source, the event-driven groups in a stage box outside the VPC, the `# HAND-OVER:` block |
 
 `reference/builder-api.md` lists every builder call, its arguments, the colour
@@ -298,9 +321,9 @@ builder warns when text overflows them.
 
 - Default to `service()`, the filled square. Use line-art `icon()` only where
   the official package has no service icon: internet / NAT / customer gateways,
-  Transit Gateway attachments, EC2 instances (`instance2`), the RDS M / S / R
-  cylinders, generic actors. The ECS service is a filled `ecs` square, not
-  `ecs_task`, and a VPC endpoint is not drawn as a glyph at all.
+  Transit Gateway attachments, EC2 instances (`instance2`), an ECS task
+  (`ecs_task`), a Pod (`container_1`), the RDS M / S / R cylinders, generic
+  actors. A VPC endpoint is not drawn as a glyph at all.
   `reference/icons.md` has the table and the names that render as something
   else.
 - The registry keeps the older name of a redrawn icon, and `save()` accepts it;
@@ -342,21 +365,25 @@ renders it with headless Chrome and writes `<name>.drawio.png` beside the
 generator. Nothing else is left behind.
 
 `save()` refuses to write if any stencil name is unknown — the first gate.
-`lint.py` is the second, and it is where the house style is checked: the
-document structure draw.io needs, the stencil choice, where things may sit
-(subnet tiers, load balancers, global services, what is not on AWS), how the
-edges run (arrowheads on face centres, the database path, one arrow to the
-endpoint group, no line through a label or on top of another), text past its
-box, slack around the drawing, and branding or account IDs on the page. Each
-finding names the cell, the rule and where to read the right picture. An E
-stops the build before Chrome runs; fix
-every E and W, the I lines are for review (an `icon-unwired` I is a question:
-should this icon have an edge? - see Hard rules). **A build that leaves a W
-ends with a `NOT CLEAN` line, and a diagram that is NOT CLEAN is not handed
-over**: change the generator and rebuild until no W is left. A W is never a
-judgement call to report in the hand-over; if one survives three rebuilds,
-stop and tell the user which one and why, instead of shipping the diagram. A
-`NOTE:` line names a `sys.path` line in the generator to delete.
+`lint.py` is the second. Each finding names the cell, the rule and where to read
+the right picture:
+
+- **E** - the diagram is broken. It stops the build before Chrome runs; fix it.
+- **W** - the drawing is not what this skill draws. Ask one question about each:
+  *do the request's own words ask for this?* **No**: change the generator and
+  rebuild. **Yes**: keep it and add the `d.asked("<check>", "<the user's words>")`
+  line the build prints; the W becomes an I. If it prints no such line, the W cannot be
+  asked for: things touch, overlap or do not fit their place, so move them until the
+  wish fits (or it is `aws-publication`: take the text out).
+- **I** - for review (an `icon-unwired` I is a question: should this icon have an
+  edge? - see "Defaults").
+
+A build with a W left ends with `NOT CLEAN`: rebuild until that line is gone. If one
+W survives three rebuilds, hand the diagram over all the same and name what is
+left and why. A `NOTE:` line names a line in the generator to delete (a `sys.path`
+line, a `d.asked(..)` that matches nothing) or private subnets labelled
+"application" and "data": in a new diagram give them `label="Private subnet"`, in a
+revision leave them.
 `--lint-only` skips the render while you are still moving boxes around.
 
 ### 6. Inspect — loop until clean
@@ -372,31 +399,32 @@ cut off — and crop every area you changed, because the Read tool shrinks a
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py <name>.drawio.png -o crop.png --crop X0,Y0,X1,Y1 --zoom 3
 ```
 
-Check every item; if any fails, fix the generator and return to step 5. Two or
-three rounds is normal.
+Check every item (what the request asked to have drawn differently is right as
+asked); if any fails, fix the generator and return to step 5. Two or three rounds
+is normal.
 
 - every arrowhead on the centre of a face; no edge crossing a label; crossings show arcs
-- the application → database path is one drop down the corridor with a short
+- the application → database path is one drop down the spine with a short
   fork above the database icons - no lane beside the tiers; nothing the
   request does not place on AWS (an in-house API, an on-premises system) inside
   the AWS Cloud box; no IAM role, Route 53 or CloudFront inside a Region box
 - no two lines that read as one: each `edge-parallel-close` I line is a pair
   under 20 px apart over a long run - right for the short fan out of one face,
   otherwise give each its own lane
-- subnets: one box per tier for the VPC, stacked, filled, crossing the
-  corridor, labelled by the tier and not by a CIDR; the load balancer and the
-  NAT gateways inside the public tier
-- one icon per logical resource, centred on the corridor, inside a grey
-  `multi_az()` box that crosses both AZ borders; two icons only where the zones
-  really differ (NAT gateway, Aurora writer / reader)
-- a corridor icon whose flow drops straight to the tier below has its label to
-  the RIGHT and the drop is one vertical line with no bend; the label of an
-  icon whose right face carries an edge stays under the glyph
+- subnets: one filled box per tier, its zones named in the label; the load balancer
+  and the NAT gateway inside the public tier; no Availability Zone frames
+- every icon in a tier says its zones, itself or in the box around it; one icon per
+  role - never the same icon twice for two zones; writer and reader apart
+- ECS shows cluster > service > task, EKS cluster > Node > Pod, the edges on the
+  service frame (ECS) or the cluster frame (EKS). In detail: each service or
+  Deployment crosses every node it runs on, the edges are on those columns, and every
+  number and name in the picture is in the request
+- an icon on the spine whose flow drops straight to the tier below has its label to
+  the RIGHT and the drop is one vertical line with no bend
 - the services reached over VPC endpoints are ONE `stage()` box labelled 「VPC
   エンドポイント経由」, centred on the caller's row, with ONE straight arrow from
   the caller's right-face centre to the box's left-border centre: no arrow per
-  service, no endpoints glyph, no callout; the opposite (left) face's edge
-  leaves off-centre so the two do not read as one line through the icon
+  service, no endpoints glyph, no callout
 - no two labels touching; step badges clear of lines and of group labels
 - no text overflowing its box: subtitle, step panel, note, boundary labels
 - Japanese: no tofu (□), bold renders in both scripts, no line starts with ー or a small kana
@@ -405,22 +433,21 @@ three rounds is normal.
   replication and control-plane hops
 - no slack: the page ends 30 px under the lowest box and 20 px before the
   panel; every boundary hugs what it holds with the numbers "The grid" and
-  "Margins" give (30 px box-in-box, 40 px past a label, 60 px for the AZ box
-  around a tier); no empty band between nested borders; nothing under the
-  drawing — no footer, no disclaimer line
+  "Margins" give (30 px box-in-box, 40 px past a label); no empty band between
+  nested borders; nothing under the drawing — no footer, no disclaimer line
 
 To poke at the viewer in a real browser instead, see
 `reference/known-issues.md` → "Interactive preview (Playwright)".
 
 ### 7. Ship
 
-Only a build that ended without `NOT CLEAN` and a render you have read are
-handed over. Hand over `<name>.drawio.png` and the generator `<name>.py`, and nothing else.
+Hand over a build without an E whose render you have read: `<name>.drawio.png`
+and the generator `<name>.py`, and nothing else.
 The PNG opens in any viewer and reopens in draw.io as an editable diagram;
 `drawio_png.py --verify` says the document is in there, and
-`drawio_png.py --extract` gets it out. Say which judgement calls you made: how
-the load balancer was depicted, why a service sits where it does, what you
-simplified.
+`drawio_png.py --extract` gets it out. Say which judgement calls you made: what
+you filled in, why a service sits where it does, what you simplified - and, in one
+line, what you drew differently from the default because the request asked for it.
 
 For a plain diagram (`plain=True`, the default) the hand-over also carries
 what the page does not: the flow, as the numbered sentences you wrote for
@@ -432,7 +459,7 @@ explanation panel can be added to the picture on request
 request gets a Japanese hand-over from its first line to its last, whatever
 language the tool output, this skill and your own notes are in. A Japanese
 hand-over begins 「図を描きました。」 (a revision: 「図を直しました。」) - `build.py`
-prints that sentence and the closing line at the end of a clean build; write
+prints that sentence and the closing line at the end of a build; write
 the rest between them. This holds for the smallest revision too. Before you
 send it, read its first sentence: if the request was Japanese and that
 sentence is English, rewrite the hand-over. Give both files as
@@ -442,25 +469,23 @@ this skill, and would otherwise patch the generator by hand, without the
 rules above): 「この図を直すときは、aws-koseizu:draw スキルをもう一度呼び、
 この `.drawio.png` のパスと直したい点を渡してください（生成スクリプトを直接編集しない）。」
 
-## Hard rules
+## Defaults
 
-Most of the house style is not yours to remember: the builder draws it and
-`lint.py` checks it. An E or a W names the cell, the rule it breaks and the
-`reference/layout.md` section that draws it right, and a diagram that still
-has one is not handed over (step 5). Four rules are left, because no script
-can judge them:
+The builder draws most of the house style and `lint.py` checks it. Four defaults
+are left that no script can judge. Like everything else here they hold where the
+request says nothing else ("The request wins"):
 
 - **Every icon is wired to what the request relates it to.** A service the
   request says another one calls, reads, writes, caches for, logs to or
   protects gets an edge to or from that icon (`arrows="none"` for a pure
   association: a WAF on CloudFront). A cache or database put into the
   application tier is there for the application, so the edge from the compute
-  icon (or its redundancy box) is part of adding it, in the same edit. Two
+  icon (the ECS SERVICE frame, the EKS cluster frame; in the detailed picture the
+  column; in an overview with one ×N icon the cluster frame) is part of adding it, in the same edit. Two
   kinds of icon go without a line, and no other inherits the exception: a NAT
-  gateway (one in each zone's half of the public tier; the step panel carries
-  the egress story) and a monitoring or audit service that everything in the
-  diagram reports to (an audit or security service stands in the
-  「監査とセキュリティ」 box). "The step panel describes it" is not a reason, and neither is a
+  gateway (the step panel carries the egress story) and a monitoring or audit
+  service that everything in the diagram reports to (an audit or security service
+  stands in the 「監査とセキュリティ」 box). "The step panel describes it" is not a reason, and neither is a
   neighbour whose faces are full (`reference/layout.md` → "When a node's faces
   are full"). Each `icon-unwired` I line from lint asks this about one icon.
 - **Solid for the main path, dashed for the secondary flows.** The path the
@@ -480,17 +505,18 @@ can judge them:
   knows the box and the server glyph (W `onprem-in-cloud`), not what 「社内
   API」 means.
 - **Nothing that identifies a real account or person, and nothing under the
-  drawing.** Label accounts and roles by what they are for (Production
-  account), and leave personal names out. Lint finds a 12-digit ID or an ARN
-  (W `account-id`) and AWS branding or a disclaimer in its place (W
-  `branding`); it cannot find a name. The drawing is the last thing on the
-  page: no footer line.
+  drawing.** Label accounts and roles by what they are for (Production account) and
+  leave account IDs, ARNs and personal names out - they are drawn only when the
+  request explicitly asks for them on the page, exactly as it writes them. Lint
+  finds a 12-digit ID or an ARN (W `account-id`), the AWS logo, a copyright line or a
+  disclaimer (W `branding`); it cannot find a name. The drawing is the last thing on
+  the page: no footer line, unless the request asks for one.
 
 ## Files
 
 | Path | Use | Contents |
 | --- | --- | --- |
-| `scripts/awsdiagram.py` | import | The builder: `Diagram` (`group`, `subnet`, `az`, `multi_az`, `frame`, `stage`, `callout`, `service`, `icon`, `edge`, badges, panel), colour constants `C`, stencil check in `save()`, overflow warnings |
+| `scripts/awsdiagram.py` | import | The builder: `Diagram` (`group`, `subnet`, `frame`, `stage`, `callout`, `service`, `icon`, `edge`, badges, panel; `asked` for what the request wants drawn differently), `ContainerGrid` for EKS and ECS in detail, colour constants `C`, stencil check in `save()`, overflow warnings |
 | `scripts/build.py` | run | Generator → `.drawio.png` in one step: generate, lint, render, embed. The only command a normal diagram needs |
 | `scripts/probe.py` | run | Look up stencil names; render a sheet of what they draw as |
 | `scripts/inventory.py` | run | An existing environment as an inventory: one or several `.tfstate` files (network, resources, edges with their evidence, secrets left out), or the blocks of `*.tf` files |
@@ -500,7 +526,7 @@ can judge them:
 | `scripts/preview.py` | run | Local viewer page for interactive checks |
 | `scripts/requirements.txt` | read | Python dependencies |
 | `reference/builder-api.md` | read | Every builder call, arguments, text budgets, colour per service |
-| `reference/layout.md` | read | Grid recipe, subnet tiers, redundancy boxes, load balancers, regional services over VPC endpoints, one edge per face, lanes, frames, hubs, several Regions, several accounts, services outside the VPC, non-VPC diagrams |
+| `reference/layout.md` | read | What to do when the request asks for something else; grid recipe, subnet tiers, zone labels, ECS and EKS, the same in detail, load balancers, regional services over VPC endpoints, one edge per face, lanes, frames, hubs, several Regions, several accounts, services outside the VPC, non-VPC diagrams |
 | `reference/icons.md` | read | Service vs resource icons, names that lie, actors, group icons, colour per service |
 | `reference/style.md` | read | Exact colours, sizes as ratios of the icon; which official look this is |
 | `reference/existing.md` | read | Drawing what already exists: from the inventory to the picture, which edges the evidence allows, Terraform code without a state, what is not supported (CloudFormation, CDK), too much for one page, what the hand-over adds |

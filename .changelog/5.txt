@@ -1,0 +1,31 @@
+```release-note:note
+図の様式が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が新しい様式を求めないかぎり、階層の名前（「application」「data」）も含めて、その図の描き方を保ちます。`az=` も `label=` も渡さない `subnet()` は前の版と同じ名前を付け、ビルドがそのことを NOTE で知らせます。
+```
+
+```release-note:breaking-change
+マルチ AZ の図から AZ の枠と「マルチ AZ 冗長化」の枠を無くしました。サブネットは階層ごとに 1 つの箱のまま、ラベルは `Private subnet (1a, 1c)` のように AZ の名前だけを添え、「application」「data」は付けません。アイコンは動いている AZ の数（`ALB (2AZ)`）、Aurora のライターのような一員は自分の AZ（`(1a)`）、1 つの AZ だけのサービスは `(1aのみ)` と書きます。同じ役割のもの（ロードバランサー、NAT gateway、タスク）はアイコン 1 つ、役割の違うもの（Aurora のライターとリーダー）は別々のアイコンです。
+```
+
+```release-note:breaking-change
+Amazon ECS をクラスター > サービス > タスク、Amazon EKS をクラスター > ノード > Pod の入れ子で描きます。EC2 起動タイプの ECS では、サービスの枠が EC2 インスタンスの箱をまたぎます。
+```
+
+```release-note:breaking-change
+依頼に描き方の希望があれば、既定の様式より優先します。サブネットの CIDR、AZ の枠、AZ ごとのアイコン、アカウント ID、AWS のロゴなども、頼まれれば描きます。生成スクリプトは `d.asked("<lint の検査>", "<依頼の言葉>")` でそれを示し、その警告は引き渡しを止めません。シークレットと、AWS の公式発行物に見せる表示は、頼まれても描きません。
+```
+
+```release-note:feature
+ノード、Pod、ECS のサービスやタスク、コンテナの数や名前を依頼に書くと、1 つずつ描きます。ノードは AZ ごとの行、Deployment と ECS サービスはノードをまたぐ列です。書かなければ 1 役割 1 アイコンの図です。例を 3 つ足しました（`eks_nodes_and_pods.py`、`ecs_fargate_services.py`、`ecs_on_ec2.py`）。
+```
+
+```release-note:feature
+ビルダーに `ContainerGrid` を足しました。ノードと Deployment（ECS サービス）を宣言すると、すべての箱の位置を計算します。
+```
+
+```release-note:feature
+`subnet()`、`service()`、`icon()`、`group()`、`frame()` に `az=` を足しました。`az="1a, 1c"` と渡すと、サブネットには `(1a, 1c)`、ほかには `(2AZ)` と書きます。
+```
+
+```release-note:enhancement
+lint に検査を 2 つ足しました。`gateway-off-border` は VPC の境界線から外れた internet gateway、`box-over-border` は収まるはずの枠からはみ出した箱を報告します。`label-crosses-border` は、枠の左上のアイコンを別の枠の線が横切るときも報告します。
+```

@@ -12,11 +12,26 @@ from the XML alone; what needs eyes is in tests/review-checklist.md.
 
 Assertion vocabulary (each is a JSON object; keys not listed are ignored):
 
-  {"lint": "clean"}                                   lint.py reports no E and no W
+  {"lint": "clean", "asked": ["<check>", ...]}        lint.py reports no E and no W, and the diagram declares no
+                                                      check as asked for (`d.asked()`) beyond the ones listed:
+                                                      a W may be waived by the request, not by the agent
   {"count": "<stencil>", "form": "service|icon|group|any", "min": N, "max": M}
-                                                      cells drawn with that aws4 stencil
+                                                      cells drawn with that aws4 stencil. "matches": only
+                                                      those whose label matches; "times": true counts an icon
+                                                      labelled ×5 as 5; "in": [{"of": "<group stencil or
+                                                      stage>", "matches": "<regex>"}, ...] counts inside one box
+                                                      of each kind, and the bounds hold for every combination:
+                                                      the Pods of Deployment api on each node
   {"count_box": "az|multi_az|stage|tile|callout", "min": N, "max": M}
                                                       builder boxes with no group icon
+  {"label_of": "<stencil>", "form": "...", "matches": "<regex>", "min": N, "max": M}
+                                                      cells of that stencil (or builder boxes: "stage")
+                                                      whose whole label matches, the zones included; without
+                                                      min / max every one of them does (and there is one)
+  {"crosses": "<group stencil or stage>", "matches": "<regex>", "of": "<group stencil>", "min": N}
+                                                      every such box whose label matches crosses at least N of
+                                                      the other boxes, neither lying inside the other: a
+                                                      Deployment or an ECS service over the nodes it runs on
   {"inside": "<stencil>", "of": "<group stencil or az|stage|tile>"}
                                                       every glyph of that stencil lies inside
                                                       at least one such box ("of" may be a list)
@@ -32,9 +47,14 @@ Assertion vocabulary (each is a JSON object; keys not listed are ignored):
             "label_matches": "<regex>", "undirected": true}, "min": N, "max": M}
                                                       edges between cells of those stencils, or of a
                                                       builder box (`"to": "stage"`: the one arrow
-                                                      into the VPC-endpoint group). A multi_az box
-                                                      stands for the one icon it holds;
+                                                      into the VPC-endpoint group). A frame is
+                                                      named by its corner glyph (`"ecs_service"`,
+                                                      `"eks"`); a multi_az box, for a request that
+                                                      asks for one, stands for the one icon in it;
                                                       `undirected` matches either direction
+                                                      an end may be a list: any of these stencils;
+                                                      `from_matches` / `to_matches`: a regex on the label
+                                                      of the icon or box at that end (which Deployment)
   {"labels_english": true}                            first label line of every service / resource
                                                       icon has no CJK (generic actors exempt)
   {"plain": true|false}                               the picture alone (no title, step panel or badge), which
@@ -77,6 +97,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import html
+import itertools
 import json
 import re
 import sys
@@ -95,9 +116,9 @@ EVALS = SKILL / "evals" / "evals.json"
 
 _CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿！-｠]")
 _TAG = re.compile(r"<[^>]+>")
-# The wordmark, the copyright line and the disclaimers that stand in for them: one
-# list, kept where lint.py reports it as W `branding` (reference/style.md -> "Branding").
-from lint import BRANDING as _BRANDING  # noqa: E402
+# The wordmark, the copyright line and the disclaimers that stand in for them: kept where lint.py
+# reports them as W `aws-publication` and `branding` (reference/style.md -> "Branding").
+from lint import AWS_PUBLICATION, BRANDING as _BRANDING, declared as _asked  # noqa: E402
 # Generic actors: their label is a role in the prose language by design (icons.md).
 _ACTORS = {"user", "users", "illustration_user", "illustration_users", "client", "mobile_client",
            "office_building", "traditional_server",
@@ -210,11 +231,12 @@ def _match_stencil(cell: Cell, name: str, form: str = "any") -> bool:
 
 
 def _match_end(cell: Cell, name: str, cells: list[Cell] = (), box: bool = False) -> bool:
-    """One end of an edge: a stencil, or a builder box named by its kind. A
-    redundancy box (multi_az) holds exactly one icon and says only that it runs
-    in every zone, so an edge that ends on the box ends on that icon too: when
-    the icon's own faces are taken the arrow lands on the box (layout.md ->
-    "When a node's faces are full")."""
+    """One end of an edge: a stencil (an icon's, or the corner glyph of a frame),
+    or a builder box named by its kind. A redundancy box (multi_az, drawn when
+    the request asks for one) holds exactly one icon and says only that it runs
+    in every zone, so an edge that ends on the box ends on that icon too."""
+    if isinstance(name, list):
+        return any(_match_end(cell, n, cells, box) for n in name)
     if cell.kind in _BOX_KINDS:
         if name in ("*", cell.kind):
             return True
@@ -227,6 +249,10 @@ def _match_end(cell: Cell, name: str, cells: list[Cell] = (), box: bool = False)
             return any(c.kind in ("service", "icon") and c.inside(cell) and _match_stencil(c, name) for c in cells)
         return False
     return _match_stencil(cell, name)
+
+
+def _ends_match(spec: dict, src: Cell, tgt: Cell) -> bool:
+    return all(re.search(spec[k], _plain(c.value)) for k, c in (("from_matches", src), ("to_matches", tgt)) if k in spec)
 
 
 _BOX_KINDS = ("az", "multi_az", "stage", "tile", "callout")
@@ -353,21 +379,71 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
         w = sum(1 for f in fs if f[0] == "W")
         i = sum(1 for f in fs if f[0] == "I")
         detail = "; ".join("%s %s %s" % f for f in fs if f[0] in "EW")[:400]
-        ok = e == 0 and w == 0
+        silenced = sorted(_asked(drawio) - set(a.get("asked", [])))
+        if silenced:
+            detail = "; ".join(filter(None, [detail, "declared as asked for, but the request does not: "
+                                             + ", ".join(silenced)]))
+        ok = e == 0 and w == 0 and not silenced
         return ok, "lint clean (E=%d W=%d I=%d)%s" % (e, w, i, "" if ok else ": " + detail)
 
     if "count" in a:
         form = a.get("form", "any")
-        n = sum(1 for c in cells if _match_stencil(c, a["count"], form))
+        rx = re.compile(a.get("matches", ""), re.S)
+        found = [c for c in cells if _match_stencil(c, a["count"], form) and rx.search(_plain(c.value))]
+
+        def total(some) -> int:
+            times = [re.search(r"×\s*(\d+)", _plain(c.value)) if a.get("times") else None for c in some]
+            return sum(int(t.group(1)) if t else 1 for t in times)
         lo, hi = _bounds(a)
-        return _in_bounds(n, lo, hi), "count %s (%s) = %d (min %s%s)" % (
-            a["count"], form, n, lo, "" if hi is None else ", max %s" % hi)
+        want = "(min %s%s)" % (lo, "" if hi is None else ", max %s" % hi)
+        what = "count %s (%s)%s" % (a["count"], form, " /%s/" % a["matches"] if "matches" in a else "")
+        if "in" not in a:
+            n = total(found)
+            return _in_bounds(n, lo, hi), "%s = %d %s" % (what, n, want)
+        kinds = [[b for b in _containers(cells, k["of"]) if re.search(k.get("matches", ""), _plain(b.value), re.S)]
+                 for k in a["in"]]
+        what += " in " + " and ".join("%s /%s/" % (k["of"], k.get("matches", "")) for k in a["in"])
+        if not all(kinds):
+            return False, what + ": no such box"
+        ns = [total(c for c in found if all(c.inside(b) for b in boxes)) for boxes in itertools.product(*kinds)]
+        return all(_in_bounds(n, lo, hi) for n in ns), "%s = %s %s" % (what, ", ".join(map(str, ns)), want)
+
+    if "label_of" in a:
+        rx = re.compile(a["matches"], re.S)
+        subjects = [c for c in cells if _match_stencil(c, a["label_of"], a.get("form", "any"))
+                    or c.kind in _BOX_KINDS and c.kind == a["label_of"]]
+        bad = [c.id for c in subjects if not rx.search(_plain(c.value))]
+        what = "label_of %s /%s/" % (a["label_of"], a["matches"])
+        if "min" in a or "max" in a:
+            lo, hi = _bounds(a)
+            n = len(subjects) - len(bad)
+            return _in_bounds(n, lo, hi), "%s = %d (min %s%s)" % (what, n, lo, "" if hi is None else ", max %s" % hi)
+        if not subjects:
+            return False, what + ": no cell uses that stencil"
+        return not bad, what + (" (%d)" % len(subjects) if not bad else ": not on " + ", ".join(bad))
 
     if "count_box" in a:
         n = sum(1 for c in cells if c.kind == a["count_box"])
         lo, hi = _bounds(a)
         return _in_bounds(n, lo, hi), "count_box %s = %d (min %s%s)" % (
             a["count_box"], n, lo, "" if hi is None else ", max %s" % hi)
+
+    if "crosses" in a:
+        rx = re.compile(a.get("matches", ""))
+        subjects = [c for c in _containers(cells, a["crosses"]) if rx.search(_plain(c.value))]
+        others = _containers(cells, a["of"])
+
+        def crossed(c: Cell) -> int:
+            x0, y0, x1, y1 = c.box
+            return sum(1 for o in others if o is not c and min(x1, o.box[2]) > max(x0, o.box[0])
+                       and min(y1, o.box[3]) > max(y0, o.box[1]) and not c.inside(o) and not o.inside(c))
+        what = "crosses %s%s of %s" % (a["crosses"], " /%s/" % rx.pattern if rx.pattern else "", a["of"])
+        if not subjects:
+            return False, "%s: no such box" % what
+        few = ["%s (%d)" % (c.id, crossed(c)) for c in subjects if crossed(c) < a.get("min", 1)]
+        return not few, "%s: %s" % (what, "%s cross(es) fewer than %d" % (", ".join(few), a.get("min", 1)) if few
+                                    else "%d box%s, each over at least %d" % (len(subjects), "" if len(subjects) == 1
+                                                                             else "es", a.get("min", 1)))
 
     if "inside" in a or "outside" in a:
         want_inside = "inside" in a
@@ -418,13 +494,13 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
                 continue
             box = bool(spec.get("box"))
             ok_fwd = (_match_end(s, spec.get("from", "*"), cells, box)
-                      and _match_end(t, spec.get("to", "*"), cells, box))
+                      and _match_end(t, spec.get("to", "*"), cells, box) and _ends_match(spec, s, t))
             # `undirected`: which end the arrowhead is on is a judgement call for
             # some relations (an image PULL may be drawn either way), so the
             # assertion is about the line existing, not about its direction.
             ok_rev = (spec.get("undirected")
                       and _match_end(t, spec.get("from", "*"), cells, box)
-                      and _match_end(s, spec.get("to", "*"), cells, box))
+                      and _match_end(s, spec.get("to", "*"), cells, box) and _ends_match(spec, t, s))
             if not (ok_fwd or ok_rev):
                 continue
             if "dashed" in spec and bool(spec["dashed"]) != bool(c.dashed):
@@ -434,8 +510,9 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
                     continue
             n += 1
         lo, hi = _bounds(a)
-        desc = "%s %s %s%s%s" % (spec.get("from", "*"), "--" if spec.get("undirected") else "->",
-                                 spec.get("to", "*"),
+        ends = ["%s%s" % (spec.get(k, "*"), " /%s/" % spec[k + "_matches"] if k + "_matches" in spec else "")
+                for k in ("from", "to")]
+        desc = "%s %s %s%s%s" % (ends[0], "--" if spec.get("undirected") else "->", ends[1],
                                  "" if "dashed" not in spec else (" dashed" if spec["dashed"] else " solid"),
                                  "" if "label_matches" not in spec else " /%s/" % spec["label_matches"])
         return _in_bounds(n, lo, hi), "edge %s = %d (min %s%s)" % (desc, n, lo, "" if hi is None else ", max %s" % hi)
@@ -490,6 +567,9 @@ def check(a: dict, cells: list[Cell], page, drawio: Path | None, out_dir: Path |
         bad = []
         for c in cells:
             txt = _plain(c.value)
+            claim = AWS_PUBLICATION.search(txt)
+            if claim:
+                bad.append("%s contains %r" % (c.id, claim.group(0)))
             for b in _BRANDING:
                 if b.lower() in txt.lower():
                     bad.append("%s contains %r" % (c.id, b))

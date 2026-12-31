@@ -21,9 +21,12 @@ and reports, per file:
   W  resource-as-service a stencil that exists only as a resource (line-art) icon - cloudfront_functions,
                          lambda_function, queue ... - drawn with service(), the filled square AWS never
                          ships for it: use icon()
-  W  branding            a text carries the AWS wordmark, review line, copyright notice or a
-                         "not an official AWS publication" disclaimer, or the AWS Cloud box uses the
-                         logo form (group_aws_cloud_alt): reference/style.md -> "Branding"
+  W  aws-publication     a text claims the page is an AWS publication: the "AWS Reference Architecture"
+                         wordmark, the review line, Amazon's copyright notice. Stays out even when the
+                         request asks for it (reference/style.md -> "Branding")
+  W  branding            the AWS Cloud box uses the logo form (group_aws_cloud_alt), or a text carries a
+                         copyright line or a "not an official AWS publication" disclaimer: drawn only
+                         when the request asks for it (reference/style.md -> "Branding")
   W  account-id          a text carries a 12-digit account ID or an ARN: label accounts and roles
                          by what they are for (Production account)
   W  onprem-in-cloud     a Corporate data center / on-premises box, or a traditional_server /
@@ -38,13 +41,20 @@ and reports, per file:
   W  badge-near-edge     a step badge is closer than 10 px to an edge (layout.md: keep ~10 px clear)
   W  badge-near-label    a step badge is closer than 10 px to a label it does not own - the gap
                          a render shows is smaller than the estimate, so near-misses read as
-                         touching (a `ne` badge under a redundancy box's centred label)
+                         touching (a `ne` badge under a stage box's centred label)
   W  badge-without-step  a number on the diagram has no step of that number in the panel
   W  step-without-badge  a step in the panel has no badge of that number on the diagram
-  I  icon-twin-labels    two icons share a stencil AND a label in one VPC without a box around
-                         them: right for separate zonal resources (a NAT gateway per zone), wrong
-                         for members of one resource (two Aurora readers need the zone in the
-                         italic sub-label)
+  W  zone-twins          two icons of one VPC share a stencil and a label, the zones apart: the same role is
+                         ONE icon that says its zones ("(2AZ)"), a NAT gateway included. Different
+                         roles (writer / reader) say the role. Tasks, Pods and containers in a cluster may
+                         be several where the node or the task names the zone. I instead of W outside a VPC
+  W  zone-missing        a VPC with subnet boxes has a subnet, or an icon in one, that does not say its
+                         Availability Zones: az="1a, 1c" (or "2AZ" when the names are not known). An icon in
+                         a Node / EC2 / service box that says them is fine
+  W  az-frame            an az() or multi_az() box: the zones are in the labels, not in frames
+  W  container-levels    ECS or EKS in a subnet without its levels: cluster > service > task, cluster > Node >
+                         Pod (layout.md -> "ECS and EKS"). Services and Deployments cross the machines they run
+                         on: a task or Pod beside every machine, or a service inside one machine, is wrong too
   W  endpoint-fan-out    three or more edges from one icon inside a VPC to icons that all sit outside
                          it, to its right: the services reached over VPC endpoints are ONE stage()
                          box labelled "VPC エンドポイント経由" with ONE arrow, not an arrow per service
@@ -53,8 +63,11 @@ and reports, per file:
                          from the application that reads and writes them
   W  tier-detour         an edge between two things that sit in the subnet tiers of one VPC (the
                          application -> database path) has a bend outside the x-range of the tier
-                         boxes: it runs down a lane beside the tiers instead of through the corridor
-                         and the data tier (reference/layout.md -> "The application -> database path")
+                         boxes: it runs down a lane beside the tiers instead of through them
+                         (reference/layout.md -> "The application -> database path")
+  W  gateway-off-border  an internet gateway whose centre is not on the border of a VPC, although it stands
+                         in one or an edge of it leads into one. One that nothing ties to a VPC box is
+                         left alone, and so is one on the border of another VPC than its own
   W  global-in-region    an IAM / role / Route 53 / CloudFront / Global Accelerator icon sits inside a
                          Region box: global services belong to the account or the AWS Cloud, outside it
   I  icon-unwired        an icon with no edge to it or from it (nor to a box that holds it). Only NAT
@@ -67,7 +80,8 @@ and reports, per file:
                          of each other for more than 10 px: the reader sees one line. (Two edges
                          with the same source - a bus sharing its trunk - or the same target -
                          a fan-in sharing its way in - are not reported, however long the
-                         shared stretch)
+                         shared stretch, unless one of them has a head at both ends and the
+                         other has not: the shared stretch then points both ways for both)
   W  edge-parallel-close two edges run side by side less than 8 px apart for more than 40 px:
                          at 1x they merge into one thick line
   I  edge-parallel-close ... 8 px or more but under 20 px apart for more than 100 px: a bundle.
@@ -75,22 +89,20 @@ and reports, per file:
                          there); over a long run look at the render and consider separate lanes
   W  text-overflow       estimated wrapped height of a text block exceeds its box
   W  panel-intrusion     a non-panel cell overlaps the step panel (e.g. the title rule)
-  W  subnet-cidr         a subnet label carries a CIDR (subnets are drawn per tier, not per CIDR)
+  W  subnet-cidr         a subnet label carries a CIDR (by default a subnet says its tier and zones)
   W  subnet-unfilled     a subnet box has no fill (subnet() tints public and private tiers)
-  W  subnet-tier         two subnets in one VPC carry the same label (a tier is one box)
-  W  subnet-per-az       a subnet box sits inside one Availability Zone box of a VPC that has
-                         several (a tier is one box spanning them, not one box per zone)
-  W  frame-twin-icons    one dashed frame or multi_az() box holds two icons with the same stencil
-                         AND the same label (one logical resource is one icon, between the zones)
-  W  multi-az-many-icons a multi_az() redundancy box holds more than one icon (it is drawn around
-                         the ONE icon of a resource that runs in every zone)
-  W  frame-restates-icon a dashed frame whose group icon is a service glyph holds exactly one
-                         icon: the frame only repeats that icon's name (an "Amazon ECS service"
-                         box around one ECS icon). One icon that spans the zones goes in a
-                         multi_az() redundancy box instead
+  W  subnet-tier         one tier drawn as two boxes: two subnets of one kind in a VPC that name different
+                         zones, stand side by side, or are both public. Two private tiers with the same
+                         label and zones, one above the other, are right
+  W  subnet-per-az       a subnet box sits inside one Availability Zone box of a VPC that has several
+  W  multi-az-many-icons a multi_az() redundancy box holds more than one icon
+  W  frame-restates-icon a dashed frame holds exactly one icon with the frame's own glyph: one thing named
+                         twice (an "Aurora DB cluster" box around one Aurora icon). Drop the frame
   W  lb-outside-subnet   a diagram that draws a public subnet has a load balancer glyph outside
                          every subnet, or an internet-facing one inside a private subnet
-  W  label-crosses-border  a label box crosses a group border line
+  W  label-crosses-border  a label box, or the icon in a box's corner, is crossed by the border line of another box
+  W  box-over-border     a frame, a node or a stage box stands mostly inside a subnet, a VPC, a Region, an account or
+                         the AWS Cloud and sticks out over its border
   W  arrowhead-off-centre  entry point is not one of the four face centres (review-checklist item 1
                          is 必須: every arrowhead lands on a face centre; only TAILS may fan out)
   I  exit-off-centre     exit point is not a face centre (allowed by layout.md, listed for review)
@@ -106,9 +118,15 @@ and reports, per file:
                          (reference/icons.md -> "One service, many instances")
   W  loose-box           a boundary's border is more than 60 px (its top border: 100 px, for the
                          label band) from the nearest thing inside it - the box is bigger than what
-                         it holds (layout.md -> "Margins"). A subnet tier is checked top and bottom
-                         only, since its width is the AZ columns'; a multi_az() box not at all,
-                         since the corridor rule sets its width
+                         it holds (layout.md -> "Margins"). The left and right borders may be further out
+                         when the box is only as wide as its label needs beside an edge that enters at the
+                         top centre; subnet tiers share one width, so one tier that needs it is enough. A name
+                         that stands left of the contents (a node's row) counts as contents
+
+A W that is there because the user asked for it - a CIDR on a subnet, zone frames - is reported as I with
+"asked for by the user": the generator declares it with d.asked("<check>", "<the user's words>"). ASKABLE
+below lists the checks that can be asked for. The other W are things that touch, overlap, run over each
+other or do not fit their place, the file's structure, and aws-publication: those are fixed whoever asks.
 
 Everything is an approximation:
   * text width = sum of per-character-class widths x fontSize (Helvetica-like: lower 0.52 em,
@@ -120,8 +138,8 @@ Everything is an approximation:
     terminals.
   * label boxes follow draw.io's placement rules (bottom label starts 2 px under the glyph,
     right label 10 px right of it, group label at spacingLeft/4 px; a centred group label
-    - an AZ or a stage box - is centred in the text area between spacingLeft and spacingRight,
-    so a frame border or an edge through the middle of an AZ top border is caught;
+    - a stage box - is centred in the text area between spacingLeft and spacingRight,
+    so a frame border or an edge through the middle of its top border is caught;
     verticalAlign=bottom puts it along the bottom border instead).
 Exit code 1 if any E was reported. Warnings are approximations: look at
 the render before acting on one, but do look.
@@ -156,6 +174,7 @@ EDGE_GAP_BUNDLE = 20  # ... and closer than this, over a long run, as a bundle w
 PAGE_MARGIN_MAX = 60      # empty page beyond the drawing, per side
 BOX_SLACK_MAX = 60        # a border to the nearest thing inside it: left, right, bottom
 BOX_SLACK_TOP_MAX = 100   # ... and the top border, which carries the label band
+TIER_W = 600              # the grid's tier width: no tier is asked to be narrower, however little stands in it
 BADGE_ROOM = 40           # a diagram with no badges at all keeps the room they had: one badge and its gap
 CENTRES = {(0.5, 0.0), (0.5, 1.0), (0.0, 0.5), (1.0, 0.5)}
 # Three edges from one icon in a VPC to separate icons outside it and to its right are
@@ -172,7 +191,31 @@ CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 LB_SHAPES = {"elastic_load_balancing", "application_load_balancer", "network_load_balancer",
              "classic_load_balancer", "gateway_load_balancer"}
 INTERNET_FACING = re.compile(r"(?i)インターネット向け|internet[- ]facing")
-from awsdiagram import MULTI_AZ_DASH  # noqa: E402  the redundancy box's dash pattern
+from awsdiagram import GRICON_SIZE, MULTI_AZ_DASH  # noqa: E402  the corner icon; the redundancy box's dash pattern
+
+# The checks that ask for the house STYLE. The request may ask for something else, and then the request wins:
+# the generator declares it (Diagram.asked) and the finding becomes an I. Everything not listed here is a
+# drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it,
+# or a text that would pass the page off as an AWS publication.
+ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
+           "container-levels", "endpoint-fan-out", "frame-restates-icon", "gateway-off-border", "global-in-region",
+           "lb-outside-subnet", "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
+           "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
+           "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
+           "zone-twins"}
+BORDER_TOL = 6                              # px an internet gateway's centre may be off the VPC border
+ASKED_FOR = "asked for by the user: "       # how a finding starts that asked() turned from W into I
+# "1a", "ap-northeast-1a", or a number of zones ("2AZ").
+# The borders name ASCII letters: \b and \w count a Japanese character as part of the word, and "1aのみ" is a zone.
+_ZONE = r"(?:(?:[a-z]{2}(?:-[a-z]+)+-)?\d[a-z](?![A-Za-z0-9_./-])|\d\s*(?:つの)?\s*AZs?(?![A-Za-z0-9_]))"
+ZONE = re.compile(r"(?<![A-Za-z0-9_.-])" + _ZONE)
+ZONE_LIST = re.compile(r"(?<![A-Za-z0-9_.-])" + _ZONE + r"(?:\s*(?:[,、/・と]|and\b)\s*" + _ZONE
+                       + r")*(?:\s*(?:のみ|だけ|only))?")
+
+# What an ECS or EKS cluster is counted in, and the box of a machine it runs on.
+UNITS = {"ecs_task", "container_1", "container_2", "container_3"}
+NODE = "group_ec2_instance_contents"
+WORKLOAD = re.compile(r"(?:Deployment|StatefulSet|DaemonSet|ReplicaSet)\b")
 
 # Boundaries can be dashed and carry a group icon too (a Region, an account, an
 # on-premises box), and two identical icons inside one of them is normal.
@@ -194,11 +237,16 @@ SUPERSEDED = {
 # purpose: a web ACL can be regional.
 GLOBAL_STENCILS = {"identity_and_access_management", "iam", "iam_role", "role", "iam_permissions",
                    "route_53", "cloudfront", "global_accelerator"}
-# Texts that make the file read as an AWS publication, and the disclaimers that
-# try to undo it (reference/style.md -> "Branding"). Matched case-insensitively
-# against every cell's text; tests/check_case.py uses the same list.
-BRANDING = ("Reference Architecture", "Reviewed for technical accuracy", "©",
-            "Amazon Web Services, Inc", "(c) Amazon", "All rights reserved",
+# Texts that pass the page off as an AWS publication: never on the page, whoever asks
+# (reference/style.md -> "Branding"). The company's name alone is no claim: a trademark line and "not affiliated
+# with .." carry it too. The Japanese wordmark counts as a heading, not inside a sentence (「..に沿った構成」).
+AWS_PUBLICATION = re.compile(r"(?i)AWS\s+Reference\s+Architecture|Reviewed\s+for\s+technical\s+accuracy|"
+                             r"^\s*AWS\s*リファレンス[\s・]*アーキテクチャ\s*(?:$|[:：|｜\-–—])|"
+                             r"Amazon\s+Web\s+Services,?\s+Inc\.?\s+or\s+its\s+affiliates\.?\s+All\s+rights|"
+                             r"(?:©|\(c\)|copyright)[\s\d,.\-–]*(?:by\s+)?(?:Amazon|AWS)(?![A-Za-z0-9_])")
+# Copyright lines and disclaimers that only the request puts there. Matched case-insensitively
+# against every cell's text; tests/check_case.py uses both lists.
+BRANDING = ("Reference Architecture", "©", "All rights reserved", "Amazon Web Services, Inc",
             "公式発行物", "公式のものではありません",
             "not an official AWS", "not affiliated with")
 ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
@@ -211,6 +259,11 @@ ONPREM_STENCILS = {"traditional_server", "office_building"}
 # Icons left without an edge on purpose (reference/layout.md -> "NAT gateways").
 UNWIRED_OK = {"nat_gateway"}
 AZ_STROKE = "#00A4A6"   # C.AZ: an az() box is the dashed teal group with no group icon
+
+
+def declared(path: str | Path) -> set[str]:
+    """The checks the generator declares with Diagram.asked()."""
+    return set((ET.fromstring(read_xml(path)).get("asked") or "").split())
 
 
 # ----------------------------------------------------------------- text metrics
@@ -341,7 +394,11 @@ def drawing_bounds(path: Path) -> tuple[float, float, float, float] | None:
 def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     findings: list[tuple[str, str, str]] = []
 
+    asked: set[str] = set()        # the checks the generator declared with Diagram.asked()
+
     def add(level, check, msg):
+        if level == "W" and check in asked:
+            level, msg = "I", ASKED_FOR + msg
         findings.append((level, check, msg))
 
     # ---- document structure: what draw.io needs before any geometry matters
@@ -358,6 +415,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     except ET.ParseError as e:
         add("E", "structure", "not well-formed XML: %s" % e)
         return findings
+    asked |= set((root.get("asked") or "").split()) & ASKABLE
     if root.tag == "mxGraphModel":
         add("E", "structure", "root element is <mxGraphModel>; wrap it in <mxfile><diagram>...</diagram></mxfile>")
         model = root
@@ -481,17 +539,23 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     for cid in order:
         c = cells[cid]
         text = " ".join(html_lines(c["value"]))
+        claim = AWS_PUBLICATION.search(text)
+        if claim:
+            add("W", "aws-publication", "%s: the text carries %r, which passes the page off as an AWS publication; "
+                "take it out, also when the request asks for it, and say so in the hand-over "
+                "(reference/style.md -> \"Branding\")" % (cid, claim.group(0)))
         for b in BRANDING:
-            if b.lower() in text.lower():
-                add("W", "branding", "%s: the text carries %r; no AWS wordmark, review line, copyright notice "
-                    "or disclaimer goes on the page - the missing branding is what says the file is not an "
+            if not claim and b.lower() in text.lower():
+                add("W", "branding", "%s: the text carries %r; no copyright line or disclaimer goes on the page "
+                    "unless the request asks for it - the missing branding is what says the file is not an "
                     "AWS publication (reference/style.md -> \"Branding\")" % (cid, b))
         if str(c["style"].get("grIcon", "")) == "mxgraph.aws4.group_aws_cloud_alt":
-            add("W", "branding", "%s: group_aws_cloud_alt is the AWS logo; use group_aws_cloud, the cloud glyph "
-                "(reference/style.md -> \"Branding\")" % cid)
+            add("W", "branding", "%s: group_aws_cloud_alt is the AWS logo; use group_aws_cloud, the cloud glyph, "
+                "unless the request asks for the logo (reference/style.md -> \"Branding\")" % cid)
         if ACCOUNT_ID.search(text) or ARN.search(text):
             add("W", "account-id", "%s: the text carries a 12-digit account ID or an ARN; label accounts and "
-                "roles by what they are for (Production account, deploy role)" % cid)
+                "roles by what they are for (Production account, deploy role), unless the request asks "
+                "for the ID itself" % cid)
 
     # ---- a stage box is drawn by stage(): the grey dashed box with its label
     #      anywhere but the top centre is a hand-made one (moved aside so that an
@@ -519,8 +583,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                     "AgentCore capability as a plain service icon labelled \"AgentCore Runtime\" with no box "
                     "around it (reference/icons.md -> \"One service, many instances\")" % cid)
 
-    # ---- house rules: subnets per tier, filled and spanning the zones; one
-    #      icon per logical resource inside a frame; load balancers in a subnet
+    # ---- house style: one filled subnet box per tier; the zones in the labels;
+    #      one icon per role; the levels of ECS and EKS; load balancers in a subnet
     def inside(a, b):
         return b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3]
 
@@ -531,16 +595,15 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     groups = [cid for cid in order if cells[cid]["kind"] == "group" and "box" in cells[cid]]
     vpc_boxes = [cells[cid]["box"] for cid in groups if gric_of(cells[cid]).startswith("group_vpc")]
     # an az() box: dashed, teal, no group icon (reference/style.md)
-    az_boxes = [cells[cid]["box"] for cid in groups
-                if not cells[cid]["style"].get("grIcon")
-                and str(cells[cid]["style"].get("strokeColor", "")).upper() == AZ_STROKE
-                and cells[cid]["style"].get("dashed") == "1"]
+    az_ids = [cid for cid in groups
+              if not cells[cid]["style"].get("grIcon")
+              and str(cells[cid]["style"].get("strokeColor", "")).upper() == AZ_STROKE
+              and cells[cid]["style"].get("dashed") == "1"]
+    az_boxes = [cells[cid]["box"] for cid in az_ids]
     # a frame(): dashed, with a service glyph or a resource group icon in the
     # corner. A BOUNDARY can be dashed and carry a group icon too - a Region, an
-    # account, an on-premises box - and holding two identical icons is normal
-    # there, so boundaries are excluded. A multi_az() redundancy box has no
-    # group icon and is told apart by its dash pattern; it holds ONE icon, so it
-    # is checked the same way.
+    # account, an on-premises box - so boundaries are excluded. A multi_az()
+    # redundancy box has no group icon and is told apart by its dash pattern.
     cloud_boxes = [cells[cid]["box"] for cid in groups if gric_of(cells[cid]) in CLOUD_GRICONS]
     for cid in order:
         c = cells[cid]
@@ -567,6 +630,54 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
               if (cells[cid]["style"].get("dashed") == "1" and gric_of(cells[cid])
                   and gric_of(cells[cid]) not in BOUNDARY_GRICONS) or is_multi_az(cells[cid])]
 
+    # A box that belongs in a boundary and sticks out of it. A box with less than half of itself in any one
+    # boundary spans several of them on purpose (a cluster over one subnet per zone).
+    for cid in groups:
+        c = cells[cid]
+        if cid in az_ids or is_multi_az(c) or gric_of(c) in BOUNDARY_GRICONS or c["style"].get("rounded") == "1":
+            continue
+        x0, y0, x1, y1 = c["box"]
+        for out in groups:
+            bx0, by0, bx1, by1 = cells[out]["box"]
+            if gric_of(cells[out]) not in BOUNDARY_GRICONS or inside(cells[out]["box"], c["box"]):
+                continue
+            past = max(bx0 - x0, by0 - y0, x1 - bx1, y1 - by1)
+            shared = max(0, min(x1, bx1) - max(x0, bx0)) * max(0, min(y1, by1) - max(y0, by0))
+            if past > 1 and shared > 0.5 * (x1 - x0) * (y1 - y0):
+                add("W", "box-over-border", "%s sticks out %d px over the border of %s: move it in, or widen %s; 30 px "
+                    "between the two borders (reference/layout.md -> \"Margins\")" % (cid, round(past), out, out))
+
+    # An internet gateway stands ON the border of its VPC (layout.md). Its VPC is the box it stands in or that an
+    # edge of it leads into; with neither nothing tells which VPC it belongs to, and it is left alone. Any side
+    # will do, and with several VPCs the border of any one of them.
+    for cid in order:
+        c = cells[cid]
+        if c["kind"] != "icon" or "box" not in c or "internet_gateway" not in (
+                str(c["style"].get(k, "")).replace("mxgraph.aws4.", "") for k in ("resIcon", "shape")):
+            continue
+        x0, y0, x1, y1 = c["box"]
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        ends = [cells[o]["box"] for e in cells.values() if e["kind"] == "edge" and cid in (e["src"], e["tgt"])
+                for o in (e["src"], e["tgt"]) if o != cid and o in cells and "box" in cells[o]]
+        own = [v for v in vpc_boxes if inside((mx, my, mx, my), v) or any(inside(b, v) for b in ends)]
+
+        def off(v):
+            """How far the centre is from the outline of the box."""
+            dx, dy = max(v[0] - mx, 0, mx - v[2]), max(v[1] - my, 0, my - v[3])
+            return math.hypot(dx, dy) or min(mx - v[0], v[2] - mx, my - v[1], v[3] - my)
+        if own and min(map(off, vpc_boxes)) > BORDER_TOL:
+            v = min(own, key=off)
+            # The nearest point of the outline. From outside that is the VPC's side the gateway is on; one that is
+            # off in both directions goes to a corner, and from there along the side to its row.
+            px, py = min(max(mx, v[0]), v[2]), min(max(my, v[1]), v[3])
+            if (px, py) == (mx, my):
+                px, py = min(((v[0], my), (v[2], my), (mx, v[1]), (mx, v[3])), key=lambda p: math.dist(p, (mx, my)))
+            to = ["%s=%d" % (axis, round(p - size / 2)) for axis, p, now, size in
+                  (("x", px, mx, x1 - x0), ("y", py, my, y1 - y0)) if p != now]
+            add("W", "gateway-off-border", "%s stands %d px beside the border of its VPC: centre it ON the border, %s%s; "
+                "its label crossing the line is intended" % (
+                    cid, round(off(v)), ", ".join(to), " or further along that side" if len(to) == 2 else ""))
+
     def same_scope(a, b):
         """Both boxes in one VPC - or anywhere, in a diagram that draws none."""
         return not vpc_boxes or any(inside(a, v) and inside(b, v) for v in vpc_boxes)
@@ -585,67 +696,182 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         public = bool(re.search(r"(?i)\bpublic\b", text))
         subnets.append((cid, c["box"], text, public))
         if CIDR.search(text):
-            add("W", "subnet-cidr", "%s: subnet label %r carries a CIDR; subnets are drawn per tier "
-                "(Public / Private application / Private data), not per CIDR" % (cid, text))
+            add("W", "subnet-cidr", "%s: subnet label %r carries a CIDR; a subnet box says its tier and its "
+                "zones, and a CIDR only when the request asks for one" % (cid, text))
         if str(c["style"].get("fillColor", "none")) in ("none", ""):
             add("W", "subnet-unfilled", "%s: subnet box is not filled; use subnet(tier=...) so the "
                 "public and private tiers read at a glance" % cid)
-        # A tier is ONE box for the VPC, running from the left zone through the
-        # corridor into the right one. A box that fits inside a single AZ box of
-        # a VPC that has several is the per-zone split the house style dropped.
+        # A tier is ONE box for the VPC, also where zone frames were asked for.
         for z in az_boxes:
             if inside(c["box"], z) and sum(1 for w in az_boxes if same_scope(w, z)) > 1:
                 add("W", "subnet-per-az", "%s: the subnet box sits inside one Availability Zone box; "
                     "a tier is one box spanning the zones, with the AZ borders drawn over it" % cid)
                 break
-    # Two subnets in one VPC with the same label say nothing about which tier is
-    # which. The same tier may of course repeat in another VPC, Region or account.
-    for i, (cid_a, ba, ta, _) in enumerate(subnets):
+    # A label with the zones taken out: "NAT gateway (1a)" and "NAT gateway (1c)" are one role drawn twice.
+    def zoneless(text: str) -> str:
+        return " ".join(re.sub(r"[(（]\s*[)）]", " ", ZONE_LIST.sub(" ", text)).split())
+
+    def zone_names(text: str) -> set[str]:
+        """The zones a label names; empty for a number of zones or none."""
+        return {m[-2:] for m in ZONE.findall(text) if "AZ" not in m}
+
+    def label_of(cid: str) -> str:
+        return " ".join(html_lines(cells[cid]["value"]))
+
+    # Two private tiers carry the same label, one above the other with the same zones. The same tier drawn once
+    # per zone is told by its zones - (1a) and (1c) - or by standing side by side; a VPC has one public tier.
+    for i, (cid_a, ba, ta, pub_a) in enumerate(subnets):
         for cid_b, bb, tb, _ in subnets[i + 1:]:
-            if ta == tb and same_scope(ba, bb):
-                add("W", "subnet-tier", "%s and %s carry the same label %r in one VPC; a tier is one "
-                    "box spanning the Availability Zones, and two boxes need the tier each one "
-                    "holds naming (application / data)" % (cid_a, cid_b, ta))
-    # One logical resource is ONE icon, centred on the corridor between the AZ
-    # boxes. Two glyphs of the same stencil with the same label inside one frame
-    # are the look-alike pair the frame exists to replace. Icons that differ -
-    # an Aurora writer and reader, an RDS primary and standby - stay two.
-    for f in frames:
-        seen: dict[tuple, str] = {}
-        for cid in order:
-            c = cells[cid]
-            if c["kind"] != "icon" or "box" not in c or not inside(c["box"], cells[f]["box"]):
+            if zoneless(ta) != zoneless(tb) or not same_scope(ba, bb):
                 continue
-            st = c["style"]
-            key = (str(st.get("resIcon") or st.get("shape") or ""), c["value"])
-            if key in seen:
-                add("W", "frame-twin-icons", "%s and %s are the same icon with the same label inside "
-                    "%s; one logical resource is one icon, on the corridor between the Availability "
-                    "Zones - the dashed box around it is what says it spans them. Two members with the same "
-                    "role in different zones take the zone in their sub-label" % (seen[key], cid, f))
-            seen[key] = cid
-        if is_multi_az(cells[f]):
-            held = [cid for cid in order if cells[cid]["kind"] == "icon" and "box" in cells[cid]
-                    and inside(cells[cid]["box"], cells[f]["box"])]
-            if len(held) > 1:
-                add("W", "multi-az-many-icons", "%s holds %d icons (%s); a redundancy box is drawn "
-                    "around the ONE icon of a resource that runs in every zone - two icons need a "
-                    "frame() that names what contains them, or no box at all"
-                    % (f, len(held), ", ".join(held)))
-    # A frame whose group icon is the service's own glyph, holding exactly one
-    # icon, names that icon twice ("Amazon ECS service" around an ECS icon).
-    # Group icons (group_auto_scaling_group ...) are exempt: an Auto Scaling
-    # group is a resource in its own right, not a second name for the instance.
-    for f in frames:
-        g = gric_of(cells[f])
-        if not g or g.startswith("group_"):
+            za, zb = zone_names(ta), zone_names(tb)
+            per_zone = bool(za and zb and not za & zb)
+            beside = min(ba[3], bb[3]) - max(ba[1], bb[1]) > 0.5 * min(ba[3] - ba[1], bb[3] - bb[1])
+            if per_zone or beside or pub_a:
+                add("W", "subnet-tier", "%s and %s are one tier (%r) drawn as two boxes; a tier is ONE box that "
+                    "says all its zones (az=\"1a, 1c\")%s" % (cid_a, cid_b, zoneless(ta), "" if per_zone or not beside
+                                                          else ", and two tiers stand one above the other"))
+    # The zones are said in the labels: no frame per zone, no redundancy box.
+    for cid in groups:
+        if cid in az_ids or is_multi_az(cells[cid]):
+            add("W", "az-frame", "%s (%r): the house style draws no Availability Zone frame and no redundancy box; "
+                "take it out and give the subnets and the icons their zones (az=\"1a, 1c\"), unless the request "
+                "asks for the frames" % (cid, label_of(cid)))
+
+    def glyph_of(c: dict) -> str:
+        return str(c["style"].get("resIcon") or c["style"].get("shape") or "")[len("mxgraph.aws4."):]
+
+    icons = [cid for cid in order if cells[cid]["kind"] == "icon" and "box" in cells[cid]]
+    subnet_of = {cid for cid, *_ in subnets}
+
+    def zone_frame(cid: str) -> int:
+        """Which az() box holds the icon (-1: none)."""
+        return next((n for n, z in enumerate(az_boxes) if inside(cells[cid]["box"], z)), -1)
+
+    def around(cid: str) -> list[str]:
+        """The boxes an icon or a box stands in."""
+        return [g for g in groups if g != cid and inside(cells[cid]["box"], cells[g]["box"])]
+
+    def area(cid: str) -> float:
+        b = cells[cid]["box"]
+        return (b[2] - b[0]) * (b[3] - b[1])
+
+    # One role is ONE icon that says all its zones. Where zone frames were asked for, a copy per frame is
+    # what they are for. Tasks, Pods and their containers are what a cluster is counted in: in a zone that is
+    # named, by the node or by the task itself, several are drawn (layout.md -> "ECS and EKS in detail"). In a
+    # box that stands for all the zones, (2AZ), one per service or Deployment is enough.
+    twins: dict[tuple, list[str]] = {}
+    for cid in icons:
+        column = ""
+        if glyph_of(cells[cid]) in UNITS:
+            boxes_of = sorted(around(cid), key=area)
+            if any(gric_of(cells[g]) in ("ecs", "eks") for g in boxes_of):
+                if zone_names(next((t for t in map(label_of, [cid] + boxes_of) if ZONE.search(t)), "")):
+                    continue
+                column = next((g for g in boxes_of if gric_of(cells[g]) != NODE), "")
+        twins.setdefault((glyph_of(cells[cid]), zoneless(label_of(cid)), column), []).append(cid)
+    for ids in twins.values():
+        for i, first in enumerate(ids):
+            other = next((o for o in ids[i + 1:] if same_scope(cells[first]["box"], cells[o]["box"])
+                          and (zone_frame(first) == zone_frame(o) or zone_frame(first) < 0)), None)
+            if other:
+                in_vpc = any(inside(cells[first]["box"], v) for v in vpc_boxes)
+                add("W" if in_vpc else "I", "zone-twins", "%s and %s are the same icon with the same label; the "
+                    "same role in several zones is ONE icon that says them (az=\"1a, 1c\"), also when the request puts "
+                    "one in each zone (「各 AZ に置く」 says where it runs, 「AZ ごとに描いて」 how it is drawn); different roles "
+                    "say the role (writer / reader), and tasks or Pods drawn one by one stand in a row or say a zone "
+                    "each (ContainerGrid)" % (first, other))
+                break
+    # Every subnet box and every icon in one says its zones, unless zone frames already do.
+    for cid, box, text, _ in subnets:
+        if any(same_scope(box, z) for z in az_boxes):
             continue
-        held = [cid for cid in order if cells[cid]["kind"] == "icon" and "box" in cells[cid]
-                and inside(cells[cid]["box"], cells[f]["box"])]
-        if len(held) == 1:
-            add("W", "frame-restates-icon", "%s holds only %s and repeats its name; one icon that "
-                "spans the zones goes in a multi_az() redundancy box, and a frame is for a resource "
-                "that really contains several different icons" % (f, held[0]))
+        if not ZONE.search(text):
+            add("W", "zone-missing", "%s (%r) does not say its Availability Zones: az=\"1a, 1c\" on the subnet() "
+                "call (\"2AZ\" when their names are not known). An existing diagram that never said them stays as it is: "
+                "d.asked(\"zone-missing\", \"既存の図のまま\")" % (cid, text))
+        for i in icons:
+            b = cells[i]["box"]
+            if not inside(b, box) or ZONE.search(label_of(i)):
+                continue
+            if any(inside(b, cells[g]["box"]) and inside(cells[g]["box"], box) and ZONE.search(label_of(g))
+                   for g in groups if g not in subnet_of):
+                continue            # the Node, the EC2 instance or the frame around it says them
+            add("W", "zone-missing", "%s (%r) does not say its Availability Zones: az=\"1a, 1c\" on the icon, or on "
+                "the box around it (\"1a\" for a member that stands in one zone, \"1aのみ\" for a service that runs "
+                "in one only)" % (i, label_of(i)))
+    # ECS and EKS inside the VPC show their levels (layout.md -> "ECS and EKS").
+    for cid in icons:
+        name = glyph_of(cells[cid])
+        b = cells[cid]["box"]
+        within = {gric_of(cells[g]) for g in around(cid)}
+        if name in ("ecs", "eks", "fargate") and any(inside(b, sn[1]) for sn in subnets):
+            add("W", "container-levels", "%s: %s as one icon in a subnet; draw its levels - %s (layout.md -> "
+                "\"ECS and EKS\")" % (cid, name, "cluster frame > Node > Pod" if name == "eks" else
+                                     "cluster frame > service frame > task icon"))
+        elif name == "ecs_task" and not {"ecs", "ecs_service"} <= within:
+            add("W", "container-levels", "%s: an ECS task sits in its service's frame (gricon \"ecs_service\"), and "
+                "that in the cluster's frame (gricon \"ecs\")" % cid)
+    for f in frames:
+        if gric_of(cells[f]) == "ecs_service":
+            if not any((gric_of(cells[x]) or glyph_of(cells[x])) == "ecs_task" and inside(cells[x]["box"], cells[f]["box"])
+                       for x in groups + icons if x != f):
+                add("W", "container-levels", "%s: an ECS service holds its tasks; put the task icon in it" % f)
+            node = next((g for g in around(f) if gric_of(cells[g]) == NODE), None)
+            if node:
+                add("W", "container-levels", "%s stands inside the instance box %s; a service is not part of one "
+                    "instance: let its frame cross the instance box, the task where they cross (ContainerGrid)" % (f, node))
+            fx0, fy0, fx1, fy1 = cells[f]["box"]
+            for g in groups:
+                nx0, ny0, nx1, ny1 = cells[g]["box"]
+                if (gric_of(cells[g]) == NODE and min(fx1, nx1) - max(fx0, nx0) > 1 and min(fy1, ny1) - max(fy0, ny0) > 1
+                        and not inside(cells[f]["box"], cells[g]["box"])
+                        and not (nx0 < fx0 and fx1 < nx1 and fy0 < ny0 and ny1 < fy1)):
+                    add("W", "container-levels", "%s and %s cross the wrong way: the instance is the ROW, the service the "
+                        "COLUMN that comes out above and below it. ContainerGrid draws both - copy "
+                        "examples/ecs_on_ec2.py" % (f, g))
+        if gric_of(cells[f]) not in ("ecs", "eks"):
+            continue
+        held = [x for x in groups + icons if x != f and inside(cells[x]["box"], cells[f]["box"])]
+        # Rows of nodes: every Pod or task stands on one. The containers of a task box go with the box.
+        nodes = [x for x in held if gric_of(cells[x]) == NODE]
+        unit = "ecs_task" if gric_of(cells[f]) == "ecs" else "container_1"
+        for x in held if nodes else ():
+            if ((gric_of(cells[x]) or glyph_of(cells[x])) == unit
+                    and not any(inside(cells[x]["box"], cells[n]["box"]) for n in nodes)
+                    and not any("fargate" in label_of(g).lower() for g in [x] + around(x) if g != f)):
+                add("W", "container-levels", "%s (%r) stands on no %s: its box has to lie inside one of the rows, or "
+                    "say Fargate" % (x, label_of(x), "EC2 instance" if unit == "ecs_task" else "Node"))
+        if gric_of(cells[f]) == "eks":
+            plain_boxes = [x for x in held if x in groups and not gric_of(cells[x])]
+            columns = [x for x in plain_boxes if WORKLOAD.match(label_of(x))]
+            for x in columns:
+                node = next((n for n in nodes if inside(cells[x]["box"], cells[n]["box"])), None)
+                if node:
+                    add("W", "container-levels", "%s stands inside the node box %s; a Deployment is not part of one node: "
+                        "let its box cross the node box, the Pod where they cross (ContainerGrid)" % (x, node))
+            for x in held if columns else ():
+                # a box of any other name will do: a CronJob, a namespace
+                if glyph_of(cells[x]) == unit and not any(inside(cells[x]["box"], cells[g]["box"]) for g in plain_boxes):
+                    add("W", "container-levels", "%s (%r) belongs to no Deployment, and the others do: put it in the box "
+                        "of its Deployment (ContainerGrid), or give it its own" % (x, label_of(x)))
+        names = {gric_of(cells[x]) or glyph_of(cells[x]) for x in held}
+        if gric_of(cells[f]) == "ecs" and "ecs_service" not in names:
+            add("W", "container-levels", "%s: an ECS cluster holds its services; put a frame (gricon "
+                "\"ecs_service\") with the task icon in it" % f)
+        if (gric_of(cells[f]) == "eks" and not names & {"group_ec2_instance_contents", "ec2", "instance2"}
+                and "fargate" not in " ".join(label_of(x) for x in held + [f]).lower()):
+            add("W", "container-levels", "%s: an EKS cluster holds Nodes and the Pods run on them; put a Node box "
+                "(group(), gricon \"group_ec2_instance_contents\") around the Pod icon - or say Fargate" % f)
+    for f in frames:
+        held = [cid for cid in icons if inside(cells[cid]["box"], cells[f]["box"])]
+        if is_multi_az(cells[f]) and len(held) > 1:
+            add("W", "multi-az-many-icons", "%s holds %d icons (%s); a redundancy box is drawn around the ONE icon "
+                "of a resource that runs in every zone" % (f, len(held), ", ".join(held)))
+        # one thing named twice: an "Aurora DB cluster" frame around one Aurora icon
+        if len(held) == 1 and gric_of(cells[f]) and gric_of(cells[f]) == glyph_of(cells[held[0]]):
+            add("W", "frame-restates-icon", "%s holds only %s, which has the same glyph; drop the frame - a frame is "
+                "for a resource that contains others" % (f, held[0]))
     # Only once the diagram draws a public subnet: a page too small for the
     # public tier leaves it out altogether and says so in its note, and then
     # there is no box to put the load balancer in (reference/layout.md).
@@ -895,13 +1121,27 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                     "canvas to the drawing - 30 px under the lowest box, 20 px before the panel"
                     % (gap, side, PAGE_MARGIN_MAX))
     no_badges = not any(b.kind == "badge" for b in boxes)
-    subnet_ids = {s[0] for s in subnets}
-    for g in [b for b in boxes if b.kind == "groupbox"]:
-        c = cells[g.owner]
-        if c["style"].get("rounded") == "1" or is_multi_az(c):
-            continue    # a callout is an annotation, not a boundary; a redundancy box is as wide as the corridor rule says
+    group_label = {b.owner: b for b in labels if b.desc == "group"}
 
-        def touching(b: Box, g: Box = g) -> bool:
+    def label_width(cid: str) -> float:
+        """The width a box needs for its top-left label beside an edge that enters at the top centre."""
+        lb = group_label.get(cid)
+        return 2 * (lb.x1 - cells[cid]["box"][0] + 20) if lb else 0.0
+
+    def as_wide_as_its_label(cid: str) -> bool:
+        b = cells[cid]["box"]
+        same = [cid]
+        if cid in subnet_of:        # tiers share one width, across VPCs and Regions too: the one that needs it sets it
+            same += [s[0] for s in subnets if abs((s[1][2] - s[1][0]) - (b[2] - b[0])) < 1]
+        return b[2] - b[0] <= max([label_width(x) for x in same] + [TIER_W if cid in subnet_of else 0]) + 20
+
+    slack: dict[str, dict[str, float]] = {}
+    own_label = {b.owner: b for b in labels if b.desc == "group"}
+    group_box = {b.owner: b for b in boxes if b.kind == "groupbox"}
+
+    def room(g: Box) -> dict[str, float]:
+        """The px between each border of a box and the nearest thing inside it; {} for an empty box."""
+        def touching(b: Box) -> bool:
             """b lies inside g or crosses its border - not a box that encloses g."""
             if b.owner == g.owner:
                 return False
@@ -910,26 +1150,64 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             return b.x0 < g.x1 - 0.5 and b.x1 > g.x0 + 0.5 and b.y0 < g.y1 - 0.5 and b.y1 > g.y0 + 0.5
 
         inner = [b for b in drawing if touching(b)]
-        vin = [b for b in vsegs if touching(b)]
-        hin = [b for b in hsegs if touching(b)]
-        if not inner and not vin and not hin:
-            continue    # an empty box is some other defect
-        sides = ("top", "bottom") if g.owner in subnet_ids else ("top", "bottom", "left", "right")
-        for side in sides:
-            if side == "left":
-                d = min((max(0.0, b.x0 - g.x0) for b in inner + vin), default=None)
-            elif side == "right":
-                d = min((max(0.0, g.x1 - b.x1) for b in inner + vin), default=None)
-            elif side == "top":
-                d = min((max(0.0, b.y0 - g.y0) for b in inner + hin), default=None)
-            else:
-                d = min((max(0.0, g.y1 - b.y1) for b in inner + hin), default=None)
+        across = inner + [b for b in vsegs if touching(b)]
+        down = inner + [b for b in hsegs if touching(b)]
+        out: dict[str, float] = {}
+        if across:
+            near = min(across, key=lambda b: b.x0)
+            out["left"] = max(0.0, near.x0 - g.x0)
+            own = own_label.get(g.owner)
+            # A row's name stands left of what is in it (a node crossed by its columns): the room it takes
+            # is not empty.
+            if own and near.x0 >= own.x1 and min(own.y1, near.y1) - max(own.y0, near.y0) > 10:
+                out["left"] = near.x0 - own.x1
+            out["right"] = min(max(0.0, g.x1 - b.x1) for b in across)
+        if down:
+            out["top"] = min(max(0.0, b.y0 - g.y0) for b in down)
+            out["bottom"] = min(max(0.0, g.y1 - b.y1) for b in down)
+        return out
+
+    def columns_beside(g: Box) -> list[Box]:
+        """The other Deployments or services of its cluster that start and end at its height. They are columns of
+        one height, so an empty row in one of them - no task in that zone, a node group with fewer nodes - is not
+        room to take away while another one needs it."""
+        clusters = [cells[c]["box"] for c in groups if gric_of(cells[c]) in ("ecs", "eks")]
+        return [b for cid, b in group_box.items()
+                if cid != g.owner and gric_of(cells[cid]) == gric_of(cells[g.owner])
+                and abs(b.y0 - g.y0) < 1 and abs(b.y1 - g.y1) < 1 and (b.x0 >= g.x1 or b.x1 <= g.x0)
+                and any(inside(cells[cid]["box"], c) and inside(cells[g.owner]["box"], c) for c in clusters)]
+
+    for g in group_box.values():
+        c = cells[g.owner]
+        if c["style"].get("rounded") == "1" or is_multi_az(c):
+            continue    # a callout is an annotation, not a boundary; a redundancy box is as wide as its zones ask
+        free = room(g)          # {}: an empty box, which is some other defect
+        for side in ("top", "bottom", "left", "right") if free else ():
+            if side in ("left", "right") and as_wide_as_its_label(g.owner):
+                continue
+            d = free.get(side)
             limit = BOX_SLACK_TOP_MAX if side == "top" else BOX_SLACK_MAX
             if no_badges:
                 limit += BADGE_ROOM       # where a badge stood in the full diagram (the builder's plain=True)
+            if g.owner in subnet_of and side in ("left", "right"):
+                slack.setdefault(side, {})[g.owner] = (d or 0.0) - limit
+                continue            # judged below, for all the tiers of one width together
             if d is not None and d > limit + 0.5:
+                if side in ("top", "bottom") and any(room(b).get(side, d) <= limit + 0.5 for b in columns_beside(g)):
+                    continue
                 add("W", "loose-box", "%s: %d px between its %s border and the nearest thing inside it "
                     "(want <= %d); pull the border in, or move what it holds towards it" % (g.owner, d, side, limit))
+
+    for side, over in slack.items():
+        edge_at = 0 if side == "left" else 2
+        for cid, d in over.items():
+            tiers = [x for x in over if x == cid      # itself too when it is not fully inside a VPC box
+                     or abs(cells[x]["box"][edge_at] - cells[cid]["box"][edge_at]) < 1
+                     and same_scope(cells[x]["box"], cells[cid]["box"])]
+            if cid == tiers[0] and min(over[x] for x in tiers) > 0.5:
+                add("W", "loose-box", "%s: every subnet tier has more than %d px between its %s border and the "
+                    "nearest thing inside it; make the tiers (and the VPC) narrower"
+                    % (", ".join(tiers), BOX_SLACK_MAX, side))
 
     # ---- overlaps between painted boxes (labels, glyphs, badges); group boxes excluded
     solid = [b for b in boxes if b.kind in ("label", "icon", "badge")]
@@ -973,27 +1251,6 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             add("W", "step-without-badge", "step %s is in the panel but no badge %s is on the diagram: "
                 "put the badge beside what the step describes, or fold the step into its neighbour" % (n, n))
 
-    # ---- the same twin-icon question, outside any dashed box: lint cannot tell
-    #      a per-zone resource from a pair of members, so it asks.
-    icons_by_key: dict[tuple, list[str]] = {}
-    for cid in order:
-        c = cells[cid]
-        if c["kind"] != "icon" or "box" not in c:
-            continue
-        if any(inside(c["box"], cells[f]["box"]) for f in frames):
-            continue                      # frame-twin-icons already covers these
-        st = c["style"]
-        key = (str(st.get("resIcon") or st.get("shape") or ""), c["value"])
-        icons_by_key.setdefault(key, []).append(cid)
-    for (shape, _v), ids in icons_by_key.items():
-        for i in range(len(ids)):
-            for j in range(i + 1, len(ids)):
-                if same_scope(cells[ids[i]]["box"], cells[ids[j]]["box"]):
-                    add("I", "icon-twin-labels", "%s and %s are the same icon with the same label; "
-                        "two of a separate zonal resource is right, two members of one resource need "
-                        "the zone in the italic sub-label" % (ids[i], ids[j]))
-                    break
-
     # ---- two edges leaving one vertex at the same point draw their first
     #      segment twice. A bus does this on purpose; a fan must not.
     exits: dict[tuple, str] = {}
@@ -1016,7 +1273,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     #      relates to another one - a cache the application uses, the access logs
     #      of a distribution, a WAF on CloudFront - is wired, dashed when what
     #      flows is a log, a pull or a replica. A box that holds the icon and is
-    #      itself an edge end (the VPC-endpoint group, a redundancy box) wires it.
+    #      itself an edge end (the VPC-endpoint group, an ECS service frame) wires it.
     edge_ends = {x for cid in order if cells[cid]["kind"] == "edge"
                  for x in (cells[cid].get("src"), cells[cid].get("tgt")) if x}
     holders = [cells[g]["box"] for g in groups
@@ -1038,13 +1295,10 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     #      The replication edge keeps both out of icon-unwired, yet the store
     #      has no client - an added cache or database is there for the
     #      application, so the edge from what uses it is part of adding it.
-    def stencil_of(c: dict) -> str:
-        return str(c["style"].get("resIcon") or c["style"].get("shape") or "")[len("mxgraph.aws4."):]
-
     peers: dict[str, list[str]] = {}
     for cid in order:
         if cells[cid]["kind"] == "icon" and "box" in cells[cid]:
-            peers.setdefault(stencil_of(cells[cid]), []).append(cid)
+            peers.setdefault(glyph_of(cells[cid]), []).append(cid)
     for name, ids in peers.items():
         if len(ids) < 2 or name in UNWIRED_OK:
             continue
@@ -1055,12 +1309,13 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                     and ({cells[e].get("src"), cells[e].get("tgt")} & (own | boxes_holding))]
         if touching and all({cells[e].get("src"), cells[e].get("tgt")} <= own for e in touching):
             add("W", "store-without-client", "%s: the %d %s icons are wired only to each other; draw the edge "
-                "from what uses them (the application's service icon, or its redundancy box) - a store that "
+                "from what uses them (the application's icon, the ECS service frame, the EKS cluster frame; in detail "
+                "the column, dep-<name> or svc-<name>; in an overview with one xN icon the cluster frame) - a store that "
                 "nothing reads or writes is not part of the architecture" % (ids[0], len(ids), name))
 
     # ---- regional services reached over VPC endpoints are ONE group with ONE
     #      arrow (layout.md -> "Regional services reached over VPC endpoints").
-    #      Three or more edges from one icon inside a VPC to icons that all sit
+    #      Three or more edges from one icon or frame inside a VPC to icons that all sit
     #      outside that VPC and to its right are the old arrow-per-service picture.
     fan: dict[str, list[str]] = {}
     for cid in order:
@@ -1068,7 +1323,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         if c["kind"] != "edge" or not c.get("src"):
             continue
         s_, t_ = cells.get(c["src"]), cells.get(c["tgt"])
-        if not s_ or not t_ or s_["kind"] != "icon" or t_["kind"] != "icon" or "box" not in s_ or "box" not in t_:
+        if not s_ or not t_ or t_["kind"] != "icon" or "box" not in s_ or "box" not in t_:
             continue
         # a regional service is a service SQUARE that sits in no boundary of its
         # own: users in a data-center box or instances in a second VPC are not
@@ -1090,8 +1345,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
 
     # ---- the application -> database path stays among the tiers: an edge whose
     #      two ends both sit in the subnet tiers of one VPC (an icon or a
-    #      redundancy box inside a tier) goes through the corridor and the tiers,
-    #      never down a lane outside them. A bend left or right of every tier box
+    #      frame inside a tier) goes through the tiers, never down a lane outside
+    #      them. A bend left or right of every tier box
     #      is the old detour round the outside of the VPC's tiers.
     for cid in order:
         c = cells[cid]
@@ -1110,7 +1365,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             out = [p for p in routes[cid] if p[0] < lo - 0.5 or p[0] > hi + 0.5]
             if out:
                 add("W", "tier-detour", "%s runs outside the subnet tiers (x=%d, tiers span %d..%d): a path "
-                    "between two things in the VPC's tiers goes DOWN the corridor and through the tiers, "
+                    "between two things in the VPC's tiers goes DOWN through the tiers, "
                     "then forks just above the target icons - no lane beside the tiers (layout.md -> "
                     "\"The application -> database path\")" % (cid, out[0][0], lo, hi))
             break
@@ -1120,14 +1375,14 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     region_boxes = [(gid, cells[gid]["box"]) for gid in groups if gric_of(cells[gid]) == "group_region"]
     for cid in order:
         c = cells[cid]
-        if c["kind"] != "icon" or "box" not in c or stencil_of(c) not in GLOBAL_STENCILS:
+        if c["kind"] != "icon" or "box" not in c or glyph_of(c) not in GLOBAL_STENCILS:
             continue
         for gid, rb in region_boxes:
             if inside(c["box"], rb):
                 add("W", "global-in-region", "%s (%s) sits inside the Region box %s: %s is a global service - "
                     "an IAM role belongs to the ACCOUNT box, Route 53 / CloudFront to the AWS Cloud, both "
                     "OUTSIDE every Region box (layout.md -> \"Services outside the VPC\", \"Several accounts\")"
-                    % (cid, stencil_of(c), gid, stencil_of(c)))
+                    % (cid, glyph_of(c), gid, glyph_of(c)))
                 break
 
     for lb in labels:
@@ -1144,6 +1399,14 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                            "builder masks it"))
                 else:
                     add("W", "label-crosses-border", "%s %s crosses the border of %s" % (lb.owner, lb.desc, gid))
+    # A box begins with its corner icon (the padlock of a subnet): the border of another box does not run through it.
+    for g in group_box.values():
+        if gric_of(cells[g.owner]):
+            size = GRICON_SIZE - 4                      # a border that only touches the icon's edge is not over it
+            corner = Box(g.x0 + 4, g.y0 + 4, g.x0 + size, g.y0 + size, g.owner, "corner icon")
+            for gid in sorted({gid for gid, a, b in group_sides if gid != g.owner and seg_hits_box(a, b, corner, margin=0)}):
+                add("W", "label-crosses-border", "the border of %s runs through the corner icon of %s: move that border "
+                    "clear of it" % (gid, g.owner))
 
     # ---- edges vs labels / glyphs / badges / borders
     for eid, poly in routes.items():
@@ -1225,6 +1488,11 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if on_top > 10 and not related:
                 add("W", "edge-overlap", "%s and %s are drawn on top of each other for %d px; give each its "
                     "own lane" % (e1, e2, on_top))
+            two = [e for e in (e1, e2) if cells[e]["style"].get("startArrow", "none") != "none"]
+            if on_top > 10 and related and len(two) == 1:
+                add("W", "edge-overlap", "%s has a head at both ends and shares %d px with %s, so both seem to run "
+                    "both ways; give it one head (a worker that polls a queue points AT the queue) or its own lane"
+                    % (two[0], on_top, e2 if two[0] == e1 else e1))
             if close[0] > 40:
                 add("W", "edge-parallel-close", "%s and %s run %d px apart for %d px; they read as one "
                     "thick line (want %d or more, ~12 in a fan)" % (e1, e2, close[1], close[0], EDGE_GAP_MIN))

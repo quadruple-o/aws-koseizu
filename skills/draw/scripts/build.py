@@ -22,7 +22,8 @@ gone, and a copy of awsdiagram.py beside the generator, change nothing; a
 NOTE names what to delete.
 
 Exit code 1 if lint reports an E (nothing is rendered then) or the build fails.
-A W does not stop the build, but the last line says the diagram is not clean.
+A W does not stop the build; the last lines say what to do about it: fix it, or - when the request itself asks
+for what the house style does not draw - declare it with d.asked() (awsdiagram.py), which turns it into an I.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from drawio_png import embed, extract  # noqa: E402
-from lint import lint  # noqa: E402
+from lint import ASKABLE, ASKED_FOR, declared, lint  # noqa: E402
 
 
 def out_path(generator: Path, out: str | None) -> Path:
@@ -55,7 +56,7 @@ def out_path(generator: Path, out: str | None) -> Path:
 # Runs the generator the way `python <generator> <out.drawio>` would - same
 # argv, the generator's directory on sys.path (unless -P / PYTHONSAFEPATH is in
 # effect, as `python` itself does), __name__ == "__main__" - except that this
-# skill's awsdiagram is imported first, from this directory and nowhere else.
+# skill's awsdiagram and lint (which d.asked() reads) are imported first, from this directory and nowhere else.
 # A copy of the builder beside the generator, or a sys.path line pointing at
 # another copy (a versioned plugin cache path written by an older release) or
 # at a directory that is gone, then cannot change what is built, and a NOTE
@@ -68,6 +69,7 @@ sys.path.insert(0, here)
 import awsdiagram
 if len(sys.path) > 1 and sys.path[1] == "":
     sys.path[1] = gen_dir          # where `python -c` put "", `python <gen>` puts its directory
+import lint                        # after that line: lint puts its own directory on sys.path as well
 real = lambda p: os.path.normcase(os.path.realpath(p))
 mine = real(awsdiagram.__file__)
 before = set(sys.path)
@@ -99,20 +101,24 @@ finally:
 """
 
 
-def run_generator(generator: Path, drawio: Path) -> None:
+def run_generator(generator: Path, drawio: Path) -> list[str]:
+    """Returns the NOTE lines, for main() to print under the lint findings, where they are read."""
     r = subprocess.run([sys.executable, "-c", _RUN_GENERATOR, str(HERE), str(generator), str(drawio)],
                        capture_output=True, text=True, errors="replace")
-    for stream in (r.stdout, r.stderr):
-        if stream and stream.strip():
-            print(stream.rstrip())
+    lines = (r.stdout or "").splitlines()
+    notes = [x for x in lines if x.startswith("NOTE: ")] if r.returncode == 0 else []
+    for text in ("\n".join(x for x in lines if x not in notes), r.stderr):
+        if text and text.strip():
+            print(text.rstrip())
     if r.returncode != 0:
         raise SystemExit("the generator failed (rc=%d)" % r.returncode)
     if not drawio.exists():
         raise SystemExit("%s ran but wrote no diagram - does it end with d.save()?" % generator.name)
+    return notes
 
 
-def report(drawio: Path) -> tuple[int, int]:
-    """Print the lint findings the way lint.py does. Returns the number of E and of W."""
+def report(drawio: Path) -> tuple[int, list[str]]:
+    """Print the lint findings the way lint.py does. Returns the number of E and the check of every W."""
     fs = lint(drawio)
     rank = {"E": 0, "W": 1, "I": 2}
     fs.sort(key=lambda f: (rank[f[0]], f[1]))
@@ -120,7 +126,12 @@ def report(drawio: Path) -> tuple[int, int]:
     print("== lint: %d findings (E=%d W=%d I=%d)" % (len(fs), *counts))
     for level, check, msg in fs:
         print("  %s %-24s %s" % (level, check, msg))
-    return counts[0], counts[1]
+    if not counts[0]:
+        used = {check for level, check, msg in fs if msg.startswith(ASKED_FOR)}
+        for check in sorted(declared(drawio) - used):
+            print('NOTE: d.asked("%s", ..) matches nothing in this drawing. Delete that line, or it hides the next '
+                  'slip of that kind.' % check)
+    return counts[0], [check for level, check, _ in fs if level == "W"]
 
 
 HAND_OVER_FIRST = "図を描きました。 ／ 図を直しました。"
@@ -129,7 +140,8 @@ HAND_OVER_LAST = ("この図を直すときは、aws-koseizu:draw スキルを�
 
 
 def hand_over_language(xml: str) -> None:
-    """The last line of a clean build, because it is the last thing read before the hand-over is written.
+    """The last lines of a clean build, because they are the last thing read before the hand-over is written.
+    With a W left they come just above NOT CLEAN: after three rebuilds such a diagram is handed over too.
 
     SKILL.md asks for the hand-over in the language of the request. After an hour of English tool output and
     English reference files, about one run in twelve answered a Japanese request in English all the same. The
@@ -182,13 +194,18 @@ def hand_over_notes(generator: Path) -> None:
             print(b.encode("ascii", "backslashreplace").decode("ascii"))
 
 
-def not_clean(warnings: int) -> None:
-    """The last word of a build that has W left: lint printed them above the
-    render's own output, where they are easy to scroll past."""
-    if warnings:
-        print("NOT CLEAN: lint reported %d W (listed above). This diagram is NOT ready to hand over: fix each W "
-              "in the generator and rebuild until none is left. A W is not a judgement call to report in the "
-              "hand-over." % warnings)
+def not_clean(warnings: list[str]) -> None:
+    """The last word of a build that has W left: lint printed them above the render's own output, where they
+    are easy to scroll past. It names the one other way out than fixing them: the user's own words."""
+    if not warnings:
+        return
+    print("NOT CLEAN: lint reported %d W (listed above). Fix each one in the generator and rebuild." % len(warnings))
+    style = sorted(set(warnings) & ASKABLE)
+    if style:
+        print("Only if the REQUEST itself asks for what a W complains about, keep the drawing and put this before "
+              "d.save(), with the user's words:")
+        for check in style:
+            print('    d.asked("%s", "<the words of the request>")' % check)
 
 
 def check_env() -> int:
@@ -252,8 +269,10 @@ def main() -> None:
     work = Path(tempfile.mkdtemp(prefix="awsdiagram-build-"))
     try:
         drawio = work / (generator.stem + ".drawio")
-        run_generator(generator, drawio)
+        notes = run_generator(generator, drawio)
         errors, warnings = report(drawio)
+        for line in notes:
+            print(line)
         if errors:
             raise SystemExit("lint reported an E: fix the generator before rendering")
         if ns.lint_only:
@@ -273,10 +292,9 @@ def main() -> None:
         print("wrote %s  %dx%d px  (canvas %dx%d, %sx)  diagram embedded, %d chars"
               % (out, im.width, im.height, w, h,
                  ("%g" % (ns.dsf * scale)).rstrip("."), len(xml)))
+        hand_over_notes(generator)
+        hand_over_language(xml)
         not_clean(warnings)
-        if not warnings:
-            hand_over_notes(generator)
-            hand_over_language(xml)
     except SystemExit:
         # A failed build leaves the previous artifact in place - which is right,
         # it is still a diagram - but say so, or it reads as the new one.
