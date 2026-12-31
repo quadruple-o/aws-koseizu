@@ -32,6 +32,8 @@
 - 作例ページ: 依頼文でタイトルと説明パネルを頼んでいる 2 つの作例（マルチ AZ の ECS、Transit Gateway のハイブリッド）を、タイトル・番号バッジ・説明パネル付きの図にしました。（[#3](https://github.com/quadruple-o/aws-koseizu/pull/3)）
 - lint に検査を 2 つ足しました。`gateway-off-border` は VPC の境界線から外れた internet gateway、`box-over-border` は収まるはずの枠からはみ出した箱を報告します。`label-crosses-border` は、枠の左上のアイコンを別の枠の線が横切るときも報告します。（[#5](https://github.com/quadruple-o/aws-koseizu/pull/5)）
 - 作例ページの図を新しい様式で描き直し、ECS と EKS の詳しい例を 3 つ足しました。（[#6](https://github.com/quadruple-o/aws-koseizu/pull/6)）
+- lint に検査 `label-too-close` を足しました。ほかのアイコンや枠線にほとんど触れているラベルを報告します。（[#6](https://github.com/quadruple-o/aws-koseizu/pull/6)）
+- Terraform のコードから描くとき、`count = 2` の Aurora はライターとリーダーに分けて描きます。VPC エンドポイントの無い環境では、同じものが呼ぶ 3 つ以上のリージョナルサービスを「リージョナルサービス」の枠にまとめ、矢印を 1 本にします。（[#6](https://github.com/quadruple-o/aws-koseizu/pull/6)）
 
 ### 修正
 

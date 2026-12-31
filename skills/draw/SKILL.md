@@ -184,8 +184,9 @@ change.
 
 **Revising an existing diagram?** Its generator is `<same name>.py` beside the
 `.drawio.png`. Rebuild it into the scratchpad and `diff` against the shipped
-diagram first (`drawio_png.py --extract <shipped> a.drawio` and compare), so
-you know the generator really is the source of what shipped. Read the shipped
+diagram first (`drawio_png.py --extract <shipped> <scratchpad>/a.drawio`), so
+you know the generator really is the source of what shipped. No `.drawio` and no
+copy made for this comparison may stay in the user's directory. Read the shipped
 PNG as a baseline, then edit the generator and rebuild; never patch the XML.
 An older generator may put a versioned plugin path on `sys.path`
 (`.../plugins/cache/aws-koseizu/aws-koseizu/<version>/skills/draw/scripts`);

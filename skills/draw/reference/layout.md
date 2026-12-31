@@ -111,8 +111,9 @@ page and empty bands inside boxes make the diagram smaller when it is scaled
 to fit a slide or a README, and they say nothing. `lint.py` reports
 `page-margin` (more than 60 px of empty page beyond the drawing on a side),
 `loose-box` (a border more than 60 px — the top border 100 px — from the
-nearest thing inside it) and `box-over-border` (a box that sticks out of the tier
-or VPC it stands in).
+nearest thing inside it), `box-over-border` (a box that sticks out of the tier
+or VPC it stands in) and `label-too-close` (a label less than 12 px from another
+thing's icon, or less than 6 px from a border).
 
     page            title at (40, 30) and the rule at 160 as `title()` draws
                     them; the outermost box 30 px under the rule; the canvas

@@ -184,7 +184,7 @@ def test_every_W_can_be_asked_for_or_is_about_things_in_each_others_way():
     reported = set(re.findall(r'add\("W", "([a-z-]+)"', (SCRIPTS / "lint.py").read_text(encoding="utf-8")))
     not_askable = {"structure", "aws-publication", "overlap", "edge-crosses-label", "edge-crosses-icon",
                    "edge-through-label-face", "edge-overlap", "edge-parallel-close", "badge-near-edge",
-                   "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page",
+                   "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page", "label-too-close",
                    "text-overflow", "panel-intrusion"}
     assert not lintmod.ASKABLE & not_askable
     assert reported - lintmod.ASKABLE <= not_askable, reported - lintmod.ASKABLE - not_askable
@@ -933,6 +933,21 @@ def test_a_container_grid_places_the_database_inside_the_tier():
     x = g.below("web", 700)
     assert x == left + 30 + 350 > g.cx("web")
     assert g.down("web", x, 900) == [(g.cx("web"), 900), (x, 900)]
+
+
+def test_lint_finds_a_label_that_nearly_touches_an_icon_or_a_border(tmp_path):
+    def found(name, icon_y, h=240, x=276):
+        d = Diagram(width=800, height=500)
+        d.stage("grp", "VPC エンドポイント経由", 200, 100, 200, h)
+        d.service("s3", "s3", "Amazon S3", x, icon_y, C.STORAGE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-too-close")]
+    assert not found("as-in-layout-md", 180)
+    top = found("under-the-name", 130)
+    assert len(top) == 1 and re.match(r"the label of grp is \d+ px from the icon of s3 \(want 12\)", top[0])
+    bottom = found("on-the-bottom-border", 180, h=152)
+    assert len(bottom) == 1 and re.match(r"the label of s3 is \d px from the border of grp \(want 6\)", bottom[0])
 
 
 def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
