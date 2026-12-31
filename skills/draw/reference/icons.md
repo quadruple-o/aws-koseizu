@@ -158,7 +158,7 @@ not in the tables above.
 | --- | --- | --- |
 | Amazon ECS as one icon | `icon("ecs_service")` or `icon("ecs_task")` on its own — a stack of cards, one card, which do not read as ECS without the frames around them | in a VPC the levels (cluster > service > task); outside one `service("ecs")`, the filled square |
 | Amazon Aurora | `aurora_instance`, `aurora_instance_alt` — the "Amazon Aurora" wordmark, illegible at diagram size | `aurora` (cylinder with a spark) for every instance, role in the sub-label |
-| RDS instance | `rds_instance`, `rds_instance_alt`, `rds_postgresql_instance` ... — wordmarks | `db_instance` / `db_instance_standby` / `db_instance_read_replica`, or `service("rds")` |
+| RDS instance | `rds_instance`, `rds_instance_alt`, `rds_postgresql_instance`, `rds_mysql_instance` ... — wordmarks (W `engine-icon`) | `db_instance` / `db_instance_standby` / `db_instance_read_replica`, or `service("rds")` |
 | EC2 instance | `instance` — an empty rounded square | `instance2` (chip); `ec2` is the service glyph, `instances` a stack |
 | VPC endpoint (only where the endpoint ITSELF is the subject; a diagram that merely reaches services over one draws no glyph — layout.md "Regional services reached over VPC endpoints") | `vpc_privatelink`, `privatelink` via `icon()` — the PrivateLink service glyph without its square | `endpoints` |
 | IAM, KMS | `iam`, `kms` — an empty red square from either call | `identity_and_access_management`, `key_management_service` |

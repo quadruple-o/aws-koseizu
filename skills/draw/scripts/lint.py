@@ -22,7 +22,8 @@ and reports, per file:
                          lambda_function, queue ... - drawn with service(), the filled square AWS never
                          ships for it: use icon()
   W  engine-icon         the glyph of one ElastiCache engine (elasticache_for_valkey ...) in a diagram that has
-                         no other engine: service("elasticache") with the engine in the italic sub-label
+                         no other engine: service("elasticache") with the engine in the italic sub-label. Or a
+                         wordmark as an icon (rds_mysql_instance, aurora_instance ...): service("rds")
   W  aws-publication     a text claims the page is an AWS publication: the "AWS Reference Architecture"
                          wordmark, the review line, Amazon's copyright notice. Stays out even when the
                          request asks for it (reference/style.md -> "Branding")
@@ -57,6 +58,8 @@ and reports, per file:
   W  container-levels    ECS or EKS in a subnet without its levels: cluster > service > task, cluster > Node >
                          Pod (layout.md -> "ECS and EKS"). Services and Deployments cross the machines they run
                          on: a task or Pod beside every machine, or a service inside one machine, is wrong too
+  W  endpoint-from-outside  an edge joins the box of VPC endpoints to something outside every VPC, which reaches
+                         the service without them: draw the edge to the icon in the box
   W  endpoint-fan-out    three or more edges from one icon inside a VPC to icons that all sit outside
                          it, to its right: the services reached over VPC endpoints are ONE stage()
                          box labelled "VPC エンドポイント経由" with ONE arrow, not an arrow per service
@@ -199,7 +202,9 @@ MIN_ENDPOINT_FAN = 3
 # "Load balancers"): subnet boxes are one per tier for the whole VPC, filled,
 # without a CIDR, and every load balancer glyph sits inside the subnets its
 # nodes live in.
-SUBNET_LABEL = re.compile(r"(?i)\b(public|private)\s+subnet\b")
+SUBNET_LABEL = re.compile(r"(?i)\b(public|private|isolated)\s+subnet\b")
+ENDPOINT_BOX = re.compile(r"(?i)VPC\s*(エンドポイント|endpoint)")     # the stage box of the services reached over VPC endpoints
+WORDMARK = re.compile(r"(rds|aurora)_(\w+_)?instance(_alt)?")     # "MySQL", "Amazon Aurora" written into the icon
 CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 LB_SHAPES = {"elastic_load_balancing", "application_load_balancer", "network_load_balancer",
              "classic_load_balancer", "gateway_load_balancer"}
@@ -211,7 +216,7 @@ from awsdiagram import GRICON_SIZE, MULTI_AZ_DASH  # noqa: E402  the corner icon
 # drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it,
 # or a text that would pass the page off as an AWS publication.
 ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
-           "container-levels", "endpoint-fan-out", "engine-icon", "frame-restates-icon", "gateway-off-border", "global-in-region",
+           "container-levels", "endpoint-fan-out", "endpoint-from-outside", "engine-icon", "frame-restates-icon", "gateway-off-border", "global-in-region",
            "lb-outside-subnet", "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
            "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
@@ -556,6 +561,12 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             n = str(cells[cid]["style"].get(key, ""))
             if n.startswith("mxgraph.aws4.elasticache_for_"):
                 engines.setdefault(n[len("mxgraph.aws4."):], cid)
+    for cid in order:
+        n = str(cells[cid]["style"].get("shape", ""))[len("mxgraph.aws4."):]
+        n = str(cells[cid]["style"].get("resIcon", ""))[len("mxgraph.aws4."):] if n == "resourceIcon" else n
+        if WORDMARK.fullmatch(n):
+            add("W", "engine-icon", "%s: %s is a wordmark, not an icon: d.service(\"%s\") with the engine in the name or the "
+                "italic sub-label (reference/icons.md -> \"Names that draw the wrong thing\")" % (cid, n, n.split("_")[0]))
     if len(engines) == 1:
         n, cid = next(iter(engines.items()))
         add("W", "engine-icon", "%s: %s tells engines apart and this diagram has one: d.service(\"elasticache\") with the "
@@ -1255,9 +1266,11 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                      or abs(cells[x]["box"][edge_at] - cells[cid]["box"][edge_at]) < 1
                      and same_scope(cells[x]["box"], cells[cid]["box"])]
             if cid == tiers[0] and min(over[x] for x in tiers) > 0.5:
+                limit = BOX_SLACK_MAX + (BADGE_ROOM if no_badges else 0)
                 add("W", "loose-box", "%s: every subnet tier has more than %d px between its %s border and the "
-                    "nearest thing inside it; make the tiers (and the VPC) narrower"
-                    % (", ".join(tiers), BOX_SLACK_MAX, side))
+                    "nearest thing inside it; make the tiers narrower: move the %s border of all of them %d px inwards, "
+                    "and the VPC's with them"
+                    % (", ".join(tiers), limit, side, side, math.ceil(min(over[x] for x in tiers)) + limit - BOX_SLACK_MAX))
 
     # ---- overlaps between painted boxes (labels, glyphs, badges); group boxes excluded
     solid = [b for b in boxes if b.kind in ("label", "icon", "badge")]
@@ -1385,6 +1398,17 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 "from what uses them (the application's icon, the ECS service frame, the EKS cluster frame; in detail "
                 "the column, dep-<name> or svc-<name>; in an overview with one xN icon the cluster frame) - a store that "
                 "nothing reads or writes is not part of the architecture" % (ids[0], len(ids), name))
+
+    # ---- a VPC endpoint serves what is inside its VPC: a function outside every VPC calls the service itself
+    for cid in order:
+        c = cells[cid]
+        ends = (c.get("src"), c.get("tgt")) if c["kind"] == "edge" and vpc_boxes else ()
+        for box_, other in (ends, ends[::-1]) if all(e in cells and "box" in cells[e] for e in ends) and ends else ():
+            if box_ in groups and not gric_of(cells[box_]) and ENDPOINT_BOX.search(label_of(box_)) \
+                    and not any(same_scope(cells[other]["box"], v) or inside(cells[other]["box"], v) for v in vpc_boxes):
+                add("W", "endpoint-from-outside", "%s joins %s, the box of VPC endpoints, to %s, which stands outside the VPC "
+                    "and does not use them: draw the edge to the icon of the service it calls (in the box or not)"
+                    % (cid, box_, other))
 
     # ---- regional services reached over VPC endpoints are ONE group with ONE
     #      arrow (layout.md -> "Regional services reached over VPC endpoints").

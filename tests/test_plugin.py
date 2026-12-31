@@ -1001,6 +1001,43 @@ def test_lint_wants_the_plain_elasticache_icon_when_there_is_one_engine(tmp_path
     assert not found("told-apart", "elasticache_for_valkey", "elasticache_for_redis")
     assert len(found("one-engine", "elasticache_for_valkey")) == 1
     assert len(found("one-engine-twice", "elasticache_for_valkey", "elasticache_for_valkey")) == 1
+    # "MySQL" or "Amazon Aurora" written into the icon is no icon, however many engines there are
+    assert len(found("wordmark", "rds_mysql_instance")) == 1
+    assert len(found("wordmarks", "rds_mysql_instance", "aurora_instance")) == 2
+    assert not found("rds-roles", "db_instance", "db_instance_standby")
+
+
+def test_lint_finds_an_edge_from_outside_the_vpc_to_the_box_of_its_endpoints(tmp_path):
+    def found(name, tgt, label="VPC エンドポイント経由", x=1000):
+        d = Diagram(width=1300, height=600)
+        d.group("vpc", "VPC", 40, 40, 500, 500, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 100, 120, 380, 300, "app", az="1a, 1c")
+        d.service("ec2", "ec2", "Amazon EC2", 266, 230, C.COMPUTE, az="1a, 1c")
+        d.stage("grp", label, 640, 150, 220, 210)
+        d.service("ddb", "dynamodb", "Amazon DynamoDB", 726, 230, C.DATABASE)
+        d.service("fn", "lambda", "AWS Lambda", x, 230, C.COMPUTE)
+        d.edge("in", "ec2", "grp", (1, 0.5), (0, 0.5))
+        d.edge("out", "fn", tgt, (0, 0.5), (1, 0.5))
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "endpoint-from-outside")]
+    to_box = found("to-the-box", "grp")
+    assert len(to_box) == 1 and "out joins grp, the box of VPC endpoints, to fn" in to_box[0]
+    assert not found("to-the-icon", "ddb")
+    assert not found("another-box", "grp", label="リージョナルサービス")
+
+
+def test_lint_says_how_far_to_move_the_borders_of_tiers_that_are_too_wide(tmp_path):
+    d = Diagram(width=1400, height=700)
+    d.group("vpc", "VPC", 40, 40, 1060, 600, C.VPC, gricon="group_vpc2")
+    for i, (tier, label) in enumerate((("app", None), ("data", "Isolated subnet"))):
+        d.subnet("sn-" + tier, 100, 120 + 250 * i, 960, 220, tier, az="1a, 1c", **({"label": label} if label else {}))
+        d.service("ic-" + tier, "ec2", "Amazon EC2", 556, 200 + 250 * i, C.COMPUTE, az="1a, 1c")
+    out = tmp_path / "wide.drawio"
+    d.save(out)
+    hits = [f[2] for f in _findings(out, "W", "loose-box") if "every subnet tier" in f[2]]
+    assert len(hits) == 2 and all(h.startswith("sn-app, sn-data:") for h in hits)      # "Isolated subnet" is a tier too
+    assert all(re.search(r"border of all of them \d{3} px inwards", h) for h in hits)
 
 
 def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
