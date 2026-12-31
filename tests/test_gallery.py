@@ -56,3 +56,17 @@ def test_each_picture_has_the_form_its_request_asks_for(callers, tmp_path, monke
     assert built == {name: {True: not steps, False: steps} for name, steps in asked.items()}
     # the panel's text is only readable at the canvas's own size, half the render
     assert stored == {name: 2500 if steps else gallery.WIDTH for name, steps in asked.items()}
+
+
+def test_the_palette_keeps_the_icon_colours_apart(tmp_path):
+    """The orange of compute and the red of security are small areas in a picture full of other shades."""
+    colours = [(0xED, 0x71, 0x00), (0xDD, 0x34, 0x4C), (0x8C, 0x4F, 0xFF), (0xC9, 0x25, 0xD1)]
+    im = Image.new("RGB", (2048, 1024), "white")
+    im.paste(Image.merge("RGB", [Image.linear_gradient("L").rotate(r).resize((2048, 512)) for r in (0, 90, 180)]), (0, 0))
+    for i, c in enumerate(colours):
+        im.paste(c, (100 * i, 700, 100 * i + 40, 740))
+    im.save(tmp_path / "render.png")
+    gallery.shrink(tmp_path / "render.png", tmp_path / "small.png", steps=True)
+    with Image.open(tmp_path / "small.png") as small:
+        got = [small.convert("RGB").getpixel((50 * i + 10, 360)) for i in range(len(colours))]
+    assert all(max(abs(a - b) for a, b in zip(g, c)) <= 8 for g, c in zip(got, colours)), got

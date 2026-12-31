@@ -5,16 +5,7 @@ Claude Haiku 5.5 のサブエージェントが、draw.io で編集できる `.d
 
 ## 作例
 
-- [マルチ AZ の Web アプリ（ECS、Aurora。タイトルと説明パネル付き）](docs/gallery/multi_az_alb_ecs_aurora.png)
-- [EKS の Web アプリ](docs/gallery/eks_managed_nodes.png)
-- [サーバーレス API](docs/gallery/serverless_api.png)
-- [Bedrock AgentCore のエージェント基盤](docs/gallery/agentcore_agent.png)
-- [マルチ VPC とオンプレミスのハイブリッド接続（タイトルと説明パネル付き）](docs/gallery/hybrid_dx_vpn_tgw.png)
-- [マルチリージョンの DR](docs/gallery/multi_region_dr.png)
-- [マルチアカウントの CI/CD](docs/gallery/multi_account_cicd.png)
-- [tfstate から描いた既存環境（約 230 リソース）](docs/gallery/existing_overview.png)
-
-それぞれの依頼文は[作例のページ](docs/gallery.md)にあります。
+[作例のページ](docs/gallery.md)に、依頼文と描いた図を載せています。
 
 ## インストール
 

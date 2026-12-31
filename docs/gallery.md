@@ -16,6 +16,22 @@
 
 生成スクリプト: [`agentcore_agent.py`](../skills/draw/examples/agentcore_agent.py)
 
+## ECS の詳しい図（Fargate、サービス 3 つ、タスクとコンテナ）
+
+> ECS (Fargate) で動く Web アプリの構成図を描いてください。東京リージョン、2 AZ。ECS サービスは 3 つです: web（4 タスク）、api（2 タスク。1 つのタスクに app と log router の 2 つのコンテナ）、worker（2 タスク）。タスクは 1a と 1c に半分ずつ動かします。利用者 → Route 53 → internet gateway → Application Load Balancer と進み、ALB がパスによって web と api に振り分けます。web は api を呼びます。api と worker は Aurora PostgreSQL（ライター／リーダー）を使います。api は時間のかかる処理を SQS に入れ、worker が取り出して処理します。ログは CloudWatch Logs に送り、コンテナイメージは ECR から取得します。
+
+![ECS の詳しい図（Fargate、サービス 3 つ、タスクとコンテナ）](gallery/ecs_fargate_services.png)
+
+生成スクリプト: [`ecs_fargate_services.py`](../skills/draw/examples/ecs_fargate_services.py)
+
+## ECS（EC2 起動タイプ、2 AZ）
+
+> ECS で動く Web アプリの構成図を描いてください。Fargate ではなく EC2 起動タイプを使います。東京リージョン、2 AZ。利用者 → Route 53 → internet gateway → Application Load Balancer → ECS → Aurora（ライター／リーダー）。
+
+![ECS（EC2 起動タイプ、2 AZ）](gallery/ecs_on_ec2.png)
+
+生成スクリプト: [`ecs_on_ec2.py`](../skills/draw/examples/ecs_on_ec2.py)
+
 ## EKS（マネージドノードグループ、2 AZ）
 
 > Amazon EKS で動く Web アプリ基盤の構成図を描いてください。東京リージョン、2 AZ。利用者 → Route 53 → Application Load Balancer → EKS のマネージドノードグループ上の Pod → Aurora PostgreSQL（ライター／リーダー）。コンテナイメージは ECR から取得します。
@@ -23,6 +39,14 @@
 ![EKS（マネージドノードグループ、2 AZ）](gallery/eks_managed_nodes.png)
 
 生成スクリプト: [`eks_managed_nodes.py`](../skills/draw/examples/eks_managed_nodes.py)
+
+## EKS の詳しい図（ノード 2 台、Deployment 3 つ、Pod の数）
+
+> Amazon EKS で動く Web アプリの構成図を、ノードと Pod の配置が分かるように描いてください。東京リージョン、2 AZ。マネージドノードグループに m7i.large のノードが 2 台あります（1a と 1c に 1 台ずつ）。Deployment は frontend（2 Pod）、api（4 Pod）、worker（2 Pod）で、Pod は 2 台のノードに均等に載ります。利用者 → Route 53 → internet gateway → Application Load Balancer → frontend → api → Aurora PostgreSQL（ライター／リーダー）。api は時間のかかる処理を SQS に入れ、worker が取り出して処理し、結果を Aurora に書き込みます。コンテナイメージは ECR から取得します。
+
+![EKS の詳しい図（ノード 2 台、Deployment 3 つ、Pod の数）](gallery/eks_nodes_and_pods.png)
+
+生成スクリプト: [`eks_nodes_and_pods.py`](../skills/draw/examples/eks_nodes_and_pods.py)
 
 ## 既存環境（tfstate 1 本、約 230 リソース）
 

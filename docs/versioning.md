@@ -126,8 +126,7 @@ CI がマニフェストの検証に使う Claude Code も `ci.yml` で版を固
    AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v
    ```
 
-4. 同梱の例の見た目を変えたリリースでは、README と作例ページの画像を作り直す: `python tools/gallery.py`
-   （README の 3 枚も替えるなら、通った L2 の出力から `python tools/gallery.py --run tests/out/l2/<日付>-<モデル>`）。
+4. 同梱の例の見た目を変えたリリースでは、作例ページの画像を作り直す: `python tools/gallery.py`。
    画像は手で置かない。例の図は PR 本文の「同梱の例」の節でも確かめる。
 5. コミットしてタグを打ち、push する。
 
