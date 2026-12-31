@@ -772,6 +772,9 @@ service never sits inside a Region box: `lint.py` reports `global-in-region`
 one (WAF is left out - a web ACL can be regional). ACM goes with what uses the
 certificate: beside CloudFront outside the Region, or, for a load balancer's
 certificate, which is regional, in the Region's top band above the VPC.
+What is attached to CloudFront - WAF, the certificate, a CloudFront Function -
+stands in one row under or over it, each with its own icon, and all of them
+share ONE of its faces: lines without arrowheads that meet at the same point.
 
 **What the request does not place on AWS sits OUTSIDE the AWS Cloud box.** An
 in-house or existing business API, an on-premises system, a database in the

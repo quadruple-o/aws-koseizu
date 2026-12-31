@@ -127,6 +127,13 @@ pull from ECR; a store the application was given gets the edge from the
 application. Leaving one of those out because "the request did not ask for
 it" is the same mistake as inventing a route.
 
+**Every thing the request names has an icon of its own** - also a part of a
+service, such as a CloudFront Function, a dead-letter queue or an ACM
+certificate. A name that stands only in the sub-label of another icon, or only
+in the step text, is a thing left out. When the service it belongs to has no
+free face, it shares one with the others attached there (layout.md -> "Services
+outside the VPC").
+
 **A brief that gives only the application's requirements is enough.**
 「コンテナで動く Web アプリの本番環境。AZ 障害でも止まらないこと、DB は
 PostgreSQL 互換、静的ファイルは S3」 names no load balancer, no subnet and no

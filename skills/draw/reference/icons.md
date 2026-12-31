@@ -172,7 +172,7 @@ not in the tables above.
 | Application Load Balancer | `elastic_load_balancing` via `icon()` — a service glyph as line art, and a filled square per AZ, which reads as two load balancers | always `service("elastic_load_balancing")` labelled `ALB` with its zones, on the spine of the tier its nodes live in — see "Load balancers: one ordinary icon" |
 | Availability Zone | `group_availability_zone` — exists in draw.io (pin glyph); the package has no AZ group icon | the zones in the labels (`az=`); `az()`, no group icon, when the request asks for the frames |
 | VPC | `group_vpc` — cloud with a lock, earlier artwork | `group_vpc2` (cloud with a shield) |
-| ElastiCache engine | `service("elasticache_for_valkey")` — an engine glyph on a square | `service("elasticache")` + italic engine; `icon("elasticache_for_valkey")` only to tell engines apart |
+| ElastiCache engine | `service("elasticache_for_valkey")` — an engine glyph on a square | `service("elasticache")` + italic engine; `icon("elasticache_for_valkey")` only to tell engines apart (W `engine-icon` when the diagram has one engine) |
 | Corporate data center as an icon | `corporate_data_center`, `corporate_data_center2` — draw.io-only glyphs | the `group_corporate_data_center` boundary, or `office_building` |
 
 ## One service, many instances

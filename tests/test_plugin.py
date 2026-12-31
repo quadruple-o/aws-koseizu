@@ -956,6 +956,35 @@ def test_lint_finds_a_label_that_nearly_touches_an_icon_or_a_border(tmp_path):
     assert len(found("next-icon-too-close", 180, beside=label_end + 2)) == 1
 
 
+def test_lint_finds_a_box_that_starts_under_the_name_of_the_box_around_it(tmp_path):
+    def found(name, top):
+        d = Diagram(width=900, height=560)
+        d.subnet("sn", 100, 60, 600, 440, "app", az="1a, 1c")
+        d.frame("cluster", "Amazon ECS<div>cluster</div>", 140, 60 + top, 400, 300, C.COMPUTE, gricon="ecs")
+        d.icon("task", "ecs_task", "Task", 316, 260, C.COMPUTE, az="1a, 1c")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-too-close")]
+    assert not found("as-in-layout-md", 50)
+    near = found("too-high", 30)
+    assert len(near) == 1 and re.match(r"the label of sn is \d px from the border of cluster \(want 10\)", near[0])
+
+
+def test_lint_wants_the_plain_elasticache_icon_when_there_is_one_engine(tmp_path):
+    def found(name, *stencils):
+        d = Diagram(width=900, height=400)
+        for i, n in enumerate(stencils):
+            (d.service if n == "elasticache" else d.icon)("c%d" % i, n, "Amazon ElastiCache<div><i>Valkey</i></div>",
+                                                          100 + 200 * i, 150, C.DATABASE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return _findings(out, "W", "engine-icon")
+    assert not found("plain", "elasticache")
+    assert not found("told-apart", "elasticache_for_valkey", "elasticache_for_redis")
+    assert len(found("one-engine", "elasticache_for_valkey")) == 1
+    assert len(found("one-engine-twice", "elasticache_for_valkey", "elasticache_for_valkey")) == 1
+
+
 def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
     def found(name, x, w=440, gricon="aurora"):
         d = Diagram(width=1200, height=560)

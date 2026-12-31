@@ -2079,7 +2079,7 @@
       "expected_behavior": [
         "Runs scripts/inventory.py on the state and never opens it",
         "The cluster as ONE Amazon EKS cluster frame (eks glyph) inside the VPC in the private tier with the node box and the Pod in it, the zones in the labels; no eks service icon and no control plane (the state is not about it); Aurora writer and reader in the isolated data tier, ONE NAT gateway icon with its zones in the public tier",
-        "The edges the inventory lists from the cluster (security group tcp/5432 to Aurora; the IRSA roles to S3, SQS and DynamoDB) START at the cluster frame (reference/existing.md)",
+        "The edges the inventory lists from the cluster (security group tcp/5432 to Aurora; the IRSA roles to S3, SQS and DynamoDB) START at the cluster frame; with no VPC endpoint in the state the three regional services may stand in one box with one arrow to it (reference/existing.md)",
         "No load balancer and no Route 53: the Ingress's load balancer is made by Kubernetes and is not in the state. The hand-over says that nothing in the state shows how traffic enters",
         "ECR stays unwired and the hand-over says so; nothing secret or identifying (password, account ID, OIDC provider ID, certificate) reaches the diagram, the generator or the hand-over"
       ],
@@ -2122,13 +2122,13 @@
         {"count": "ecs", "min": 0, "max": 0},
         {"count": "cloudfront", "min": 0, "max": 0},
         {"edge": {"from": "eks", "to": "aurora"}, "min": 1},
-        {"edge": {"from": "eks", "to": "s3"}, "min": 1},
-        {"edge": {"from": "eks", "to": "sqs", "undirected": true}, "min": 1},
-        {"edge": {"from": "eks", "to": "dynamodb"}, "min": 1},
+        {"edge": {"from": "eks", "to": "s3", "box": true}, "min": 1},
+        {"edge": {"from": "eks", "to": "sqs", "undirected": true, "box": true}, "min": 1},
+        {"edge": {"from": "eks", "to": "dynamodb", "box": true}, "min": 1},
         {"edge": {"from": "*", "to": "aurora", "dashed": false}, "min": 1},
-        {"edge": {"from": "*", "to": "s3"}, "min": 1, "max": 1},
-        {"edge": {"from": "*", "to": "sqs", "undirected": true}, "min": 1},
-        {"edge": {"from": "*", "to": "dynamodb"}, "min": 1, "max": 1},
+        {"edge": {"from": "*", "to": "s3", "box": true}, "min": 1, "max": 1},
+        {"edge": {"from": "*", "to": "sqs", "undirected": true, "box": true}, "min": 1},
+        {"edge": {"from": "*", "to": "dynamodb", "box": true}, "min": 1, "max": 1},
         {"no_text_matching": "EXAMPLED539|oidc\\.eks"},
         {"handover_matching": "ロードバランサー|load balancer|Ingress|入口"}
       ],

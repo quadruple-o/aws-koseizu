@@ -21,6 +21,8 @@ and reports, per file:
   W  resource-as-service a stencil that exists only as a resource (line-art) icon - cloudfront_functions,
                          lambda_function, queue ... - drawn with service(), the filled square AWS never
                          ships for it: use icon()
+  W  engine-icon         the glyph of one ElastiCache engine (elasticache_for_valkey ...) in a diagram that has
+                         no other engine: service("elasticache") with the engine in the italic sub-label
   W  aws-publication     a text claims the page is an AWS publication: the "AWS Reference Architecture"
                          wordmark, the review line, Amazon's copyright notice. Stays out even when the
                          request asks for it (reference/style.md -> "Branding")
@@ -102,7 +104,8 @@ and reports, per file:
                          every subnet, or an internet-facing one inside a private subnet
   W  label-crosses-border  a label box, or the icon in a box's corner, is crossed by the border line of another box
   W  label-too-close     the name of a box or the label of an edge is under 12 px from an icon (a stage box's name
-                         on top of its first icon), or any label under 6 px from another icon or a border
+                         on top of its first icon), the name of a box under 10 px from a border inside it, or any
+                         label under 6 px from another icon or a border
   W  box-over-border     a frame, a node or a stage box stands mostly inside a subnet, a VPC, a Region, an account or
                          the AWS Cloud and sticks out over its border; or a box inside one of them has a side on
                          that border (under 8 px), so that the two lines read as one
@@ -168,6 +171,7 @@ BADGE_CLEAR = 10      # layout.md: keep ~10 px between a badge and any line
 BADGE_TEXT_CLEAR = 10  # ... and enough from a label and a border that the render shows white
 BOX_CLEAR = 8          # two nested borders; layout.md wants 30 px, the shipped examples keep 20 or more
 LABEL_ICON_CLEAR = 12  # the name of a box or of an edge, and an icon; the shipped examples keep 17 px or more
+LABEL_NAME_CLEAR = 10  # the name of a box and the border of a box inside it; the shipped examples keep 17 px
 LABEL_CLEAR = 6        # an icon's label and another icon; any label and a border it does not cross
 BORDER_CLEAR = 20     # layout.md: >= 20 px between a line and a parallel box border
 # boundaries a regional service may sit in and still be "outside everything"
@@ -204,7 +208,7 @@ from awsdiagram import GRICON_SIZE, MULTI_AZ_DASH  # noqa: E402  the corner icon
 # drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it,
 # or a text that would pass the page off as an AWS publication.
 ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
-           "container-levels", "endpoint-fan-out", "frame-restates-icon", "gateway-off-border", "global-in-region",
+           "container-levels", "endpoint-fan-out", "engine-icon", "frame-restates-icon", "gateway-off-border", "global-in-region",
            "lb-outside-subnet", "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
            "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
@@ -539,6 +543,16 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             add("W", "resource-as-service", "%s: %s is a resource icon (line art) drawn as a service tile, a "
                 "form AWS never ships; draw it with d.icon(), or - if you mean the whole SERVICE - with the "
                 "service's own stencil (reference/icons.md -> \"Service icon or resource icon\")" % (cid, n))
+    engines = {}
+    for cid in order:
+        for key in ("shape", "resIcon"):
+            n = str(cells[cid]["style"].get(key, ""))
+            if n.startswith("mxgraph.aws4.elasticache_for_"):
+                engines.setdefault(n[len("mxgraph.aws4."):], cid)
+    if len(engines) == 1:
+        n, cid = next(iter(engines.items()))
+        add("W", "engine-icon", "%s: %s tells engines apart and this diagram has one: d.service(\"elasticache\") with the "
+            "engine in the italic sub-label (reference/icons.md -> \"Names that draw the wrong thing\")" % (cid, n))
 
     # ---- what must not be written on the page: AWS branding (or a disclaimer in
     #      its place) and anything that identifies a real account
@@ -1272,14 +1286,15 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 "box's top" % (lb.owner, near[0], near[1], want))
         gaps = []
         for gb in group_boxes:
-            if gb.owner == lb.owner:
+            if gb.owner == lb.owner or is_multi_az(cells[gb.owner]):
                 continue
             within = min(lb.x0 - gb.x0, gb.x1 - lb.x1, lb.y0 - gb.y0, gb.y1 - lb.y1)
             gaps.append((within if within > 0 else box_gap(lb, gb), gb.owner))
         near = min((g for g in gaps if g[0] > 0), default=None)
-        if near and near[0] < LABEL_CLEAR:
+        want = LABEL_NAME_CLEAR if cells.get(lb.owner, {}).get("kind") == "group" else LABEL_CLEAR
+        if near and near[0] < want:
             add("W", "label-too-close", "the label of %s is %.0f px from the border of %s (want %d): widen the box, or "
-                "move one of them" % (lb.owner, near[0], near[1], LABEL_CLEAR))
+                "move one of them - a box inside another starts 50 px below its top" % (lb.owner, near[0], near[1], want))
 
     # ---- every number on the picture has its step in the panel, and the reverse: a step added or dropped
     #      late leaves the badges after it pointing at the wrong text, and nothing else notices

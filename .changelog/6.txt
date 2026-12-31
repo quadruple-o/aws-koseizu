@@ -3,7 +3,7 @@
 ```
 
 ```release-note:enhancement
-lint に検査 `label-too-close` を足しました。ほかのアイコンや枠線にほとんど触れているラベルを報告します。`box-over-border` は、外側の枠線と重なっている箱も報告します。
+lint に検査 `label-too-close` を足しました。ほかのアイコンや枠線にほとんど触れているラベルを報告します。`box-over-border` は、外側の枠線と重なっている箱も報告します。検査 `engine-icon` は、エンジンが 1 つだけの図で ElastiCache のエンジン別アイコンを使ったときに報告します。
 ```
 
 ```release-note:enhancement
