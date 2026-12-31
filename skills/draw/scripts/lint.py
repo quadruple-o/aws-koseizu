@@ -101,10 +101,11 @@ and reports, per file:
   W  lb-outside-subnet   a diagram that draws a public subnet has a load balancer glyph outside
                          every subnet, or an internet-facing one inside a private subnet
   W  label-crosses-border  a label box, or the icon in a box's corner, is crossed by the border line of another box
-  W  label-too-close     a label nearly touches something that is not its own: under 12 px to an icon (a stage
-                         box's name on top of its first icon), under 6 px to a border
+  W  label-too-close     the name of a box or the label of an edge is under 12 px from an icon (a stage box's name
+                         on top of its first icon), or any label under 6 px from another icon or a border
   W  box-over-border     a frame, a node or a stage box stands mostly inside a subnet, a VPC, a Region, an account or
-                         the AWS Cloud and sticks out over its border
+                         the AWS Cloud and sticks out over its border; or a box inside one of them has a side on
+                         that border (under 8 px), so that the two lines read as one
   W  arrowhead-off-centre  entry point is not one of the four face centres (review-checklist item 1
                          is 必須: every arrowhead lands on a face centre; only TAILS may fan out)
   I  exit-off-centre     exit point is not a face centre (allowed by layout.md, listed for review)
@@ -165,8 +166,9 @@ SHAPES_JSON = Path(__file__).resolve().parent.parent / "reference" / "aws4-shape
 LINE_H = 1.2          # mxConstants.LINE_HEIGHT
 BADGE_CLEAR = 10      # layout.md: keep ~10 px between a badge and any line
 BADGE_TEXT_CLEAR = 10  # ... and enough from a label and a border that the render shows white
-LABEL_ICON_CLEAR = 12  # a label and another cell's icon; the shipped examples keep 17 px or more
-LABEL_BORDER_CLEAR = 6  # a label and a border it does not cross; the shipped examples keep 9 px or more
+BOX_CLEAR = 8          # two nested borders; layout.md wants 30 px, the shipped examples keep 20 or more
+LABEL_ICON_CLEAR = 12  # the name of a box or of an edge, and an icon; the shipped examples keep 17 px or more
+LABEL_CLEAR = 6        # an icon's label and another icon; any label and a border it does not cross
 BORDER_CLEAR = 20     # layout.md: >= 20 px between a line and a parallel box border
 # boundaries a regional service may sit in and still be "outside everything"
 OUTER_GRICONS = {"group_aws_cloud", "group_aws_cloud_alt", "group_region", "group_account"}
@@ -650,6 +652,21 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if past > 1 and shared > 0.5 * (x1 - x0) * (y1 - y0):
                 add("W", "box-over-border", "%s sticks out %d px over the border of %s: move it in, or widen %s; 30 px "
                     "between the two borders (reference/layout.md -> \"Margins\")" % (cid, round(past), out, out))
+
+    # Two nested borders on top of each other: the subnet whose right side is the VPC's right side.
+    for cid in groups:
+        if cid in az_ids or is_multi_az(cells[cid]):
+            continue
+        x0, y0, x1, y1 = cells[cid]["box"]
+        for out in groups:
+            bx0, by0, bx1, by1 = cells[out]["box"]
+            if out == cid or gric_of(cells[out]) not in BOUNDARY_GRICONS:
+                continue
+            sides = {"left": x0 - bx0, "top": y0 - by0, "right": bx1 - x1, "bottom": by1 - y1}
+            side = min(sides, key=sides.get)
+            if -1 <= sides[side] < BOX_CLEAR and max(sides.values()) > 1:
+                add("W", "box-over-border", "the %s side of %s is on the border of %s (%d px): 30 px between the two "
+                    "borders (reference/layout.md -> \"Margins\")" % (side, cid, out, max(0, round(sides[side]))))
 
     # An internet gateway stands ON the border of its VPC (layout.md). Its VPC is the box it stands in or that an
     # edge of it leads into; with neither nothing tells which VPC it belongs to, and it is left alone. Any side
@@ -1248,10 +1265,11 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
     icon_boxes = [b for b in boxes if b.kind == "icon"]
     for lb in labels:
         near = min(((box_gap(lb, ic), ic.owner) for ic in icon_boxes if ic.owner != lb.owner), default=None)
-        if near and 0 < near[0] < LABEL_ICON_CLEAR:
+        want = LABEL_CLEAR if cells.get(lb.owner, {}).get("kind") == "icon" else LABEL_ICON_CLEAR
+        if near and 0 < near[0] < want:
             add("W", "label-too-close", "the label of %s is %.0f px from the icon of %s (want %d): move the icon away "
                 "from it or make the box larger - under a box's own label the first icon stands 60 to 80 px below the "
-                "box's top" % (lb.owner, near[0], near[1], LABEL_ICON_CLEAR))
+                "box's top" % (lb.owner, near[0], near[1], want))
         gaps = []
         for gb in group_boxes:
             if gb.owner == lb.owner:
@@ -1259,9 +1277,9 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             within = min(lb.x0 - gb.x0, gb.x1 - lb.x1, lb.y0 - gb.y0, gb.y1 - lb.y1)
             gaps.append((within if within > 0 else box_gap(lb, gb), gb.owner))
         near = min((g for g in gaps if g[0] > 0), default=None)
-        if near and near[0] < LABEL_BORDER_CLEAR:
+        if near and near[0] < LABEL_CLEAR:
             add("W", "label-too-close", "the label of %s is %.0f px from the border of %s (want %d): widen the box, or "
-                "move one of them" % (lb.owner, near[0], near[1], LABEL_BORDER_CLEAR))
+                "move one of them" % (lb.owner, near[0], near[1], LABEL_CLEAR))
 
     # ---- every number on the picture has its step in the panel, and the reverse: a step added or dropped
     #      late leaves the badges after it pointing at the wrong text, and nothing else notices

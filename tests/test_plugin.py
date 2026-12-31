@@ -936,10 +936,12 @@ def test_a_container_grid_places_the_database_inside_the_tier():
 
 
 def test_lint_finds_a_label_that_nearly_touches_an_icon_or_a_border(tmp_path):
-    def found(name, icon_y, h=240, x=276):
+    def found(name, icon_y, h=240, x=276, beside=None):
         d = Diagram(width=800, height=500)
         d.stage("grp", "VPC エンドポイント経由", 200, 100, 200, h)
         d.service("s3", "s3", "Amazon S3", x, icon_y, C.STORAGE)
+        if beside:                                                      # under the label, the icon's own
+            d.service("ecr", "ecr", "Amazon ECR", x, beside, C.COMPUTE)
         out = tmp_path / (name + ".drawio")
         d.save(out)
         return [f[2] for f in _findings(out, "W", "label-too-close")]
@@ -948,6 +950,10 @@ def test_lint_finds_a_label_that_nearly_touches_an_icon_or_a_border(tmp_path):
     assert len(top) == 1 and re.match(r"the label of grp is \d+ px from the icon of s3 \(want 12\)", top[0])
     bottom = found("on-the-bottom-border", 180, h=152)
     assert len(bottom) == 1 and re.match(r"the label of s3 is \d px from the border of grp \(want 6\)", bottom[0])
+    # an icon's own label may stand 6 px from the next icon: version 1 drew the internet gateway and the ALB like that
+    label_end = 180 + 48 + 2 + 20
+    assert not found("next-icon", 180, beside=label_end + 9)
+    assert len(found("next-icon-too-close", 180, beside=label_end + 2)) == 1
 
 
 def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
@@ -965,6 +971,20 @@ def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
     over = found("over", 146)                                           # 6 px past the right border
     assert len(over) == 1 and "db-cluster sticks out 6 px over the border of sn-a" in over[0]
     assert not found("spans-both", 130, w=940)                          # a frame over one subnet per zone, as asked
+
+
+def test_lint_finds_a_tier_on_the_border_of_its_vpc(tmp_path):
+    def found(name, vpc_w):
+        d = Diagram(width=900, height=500)
+        d.group("vpc", "VPC", 40, 40, vpc_w, 400, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 100, 120, 600, 280, "app", az="1a, 1c")
+        d.service("fn", "lambda", "AWS Lambda", 376, 220, C.COMPUTE, az="1a, 1c")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "box-over-border")]
+    assert not found("as-in-layout-md", 690)
+    on = found("on-the-border", 660)
+    assert len(on) == 1 and "the right side of sn is on the border of vpc (0 px)" in on[0]
 
 
 def test_lint_wants_the_service_as_the_column_and_the_instance_as_the_row(tmp_path):
