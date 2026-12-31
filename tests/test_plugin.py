@@ -1294,6 +1294,16 @@ def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path
     assert "<Array" not in drawio.read_text(encoding="utf-8").split('id="%s"' % drop[0].id)[1].split("</mxCell>")[0]
 
 
+def test_asked_takes_an_icon_per_zone_only_from_words_about_the_drawing():
+    """L2 revise-existing: 「各 AZ のアプリ用サブネットに追加」 was declared as a wish for two icons."""
+    for words in ("各 AZ のアプリ用サブネットに ElastiCache (Valkey) を追加", "AZ ごとに置く", "one in each AZ"):
+        with pytest.raises(ValueError, match="where it runs"):
+            Diagram(width=600, height=400).asked("zone-twins", words)
+    for words in ("NAT gateway を AZ ごとに描いて", "2 つ描いて", "アイコンは AZ ごとに", "AZ ごとに分けてください",
+                  "ALB を２つ", "draw one icon per AZ", "show both NAT gateways"):
+        Diagram(width=600, height=400).asked("zone-twins", words)
+
+
 def test_lint_leaves_twin_icons_outside_a_vpc_to_the_reader(tmp_path):
     """Two Lambda functions with one label, or a gateway in two accounts, may be right: I, not W."""
     d = Diagram(width=900, height=600)
