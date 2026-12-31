@@ -62,7 +62,9 @@ def test_the_palette_keeps_the_icon_colours_apart(tmp_path):
     """The orange of compute and the red of security are small areas in a picture full of other shades."""
     colours = [(0xED, 0x71, 0x00), (0xDD, 0x34, 0x4C), (0x8C, 0x4F, 0xFF), (0xC9, 0x25, 0xD1)]
     im = Image.new("RGB", (2048, 1024), "white")
-    im.paste(Image.merge("RGB", [Image.linear_gradient("L").rotate(r).resize((2048, 512)) for r in (0, 90, 180)]), (0, 0))
+    # pale, like the fills and the soft edges of text: a strong shade beside an icon colour would share its entry
+    shades = Image.merge("RGB", [Image.linear_gradient("L").rotate(r).resize((2048, 512)) for r in (0, 90, 180)])
+    im.paste(Image.blend(shades, Image.new("RGB", shades.size, "white"), 0.7), (0, 0))
     for i, c in enumerate(colours):
         im.paste(c, (100 * i, 700, 100 * i + 40, 740))
     im.save(tmp_path / "render.png")
