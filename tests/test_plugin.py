@@ -183,7 +183,7 @@ def test_every_W_can_be_asked_for_or_is_about_things_in_each_others_way():
     fit their place, and a page passed off as an AWS publication. A new W has to be put on one side or the other."""
     reported = set(re.findall(r'add\("W", "([a-z-]+)"', (SCRIPTS / "lint.py").read_text(encoding="utf-8")))
     not_askable = {"structure", "aws-publication", "overlap", "edge-crosses-label", "edge-crosses-icon",
-                   "edge-through-label-face", "edge-overlap", "edge-parallel-close", "badge-near-edge",
+                   "edge-through-label-face", "edge-overlap", "edge-jog", "edge-parallel-close", "badge-near-edge",
                    "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page", "label-too-close",
                    "text-overflow", "panel-intrusion"}
     assert not lintmod.ASKABLE & not_askable
@@ -968,6 +968,24 @@ def test_lint_finds_a_box_that_starts_under_the_name_of_the_box_around_it(tmp_pa
     assert not found("as-in-layout-md", 50)
     near = found("too-high", 30)
     assert len(near) == 1 and re.match(r"the label of sn is \d px from the border of cluster \(want 10\)", near[0])
+
+
+def test_lint_finds_a_waypoint_that_misses_the_axis_of_its_end(tmp_path):
+    """L2 tfstate-serverless-single: the lane came in 8 px beside the face centre, the arrowhead lay sideways."""
+    def found(name, x, y=500):
+        d = Diagram(width=900, height=700)
+        d.service("fn", "lambda", "AWS Lambda", 600, 476, C.COMPUTE)
+        d.service("db", "dynamodb", "Amazon DynamoDB", 200, 200, C.DATABASE, label_pos="right")
+        d.edge("e", "fn", "db", (0, 0.5), (0.5, 1), points=[(x, y)])
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "edge-jog")]
+    assert not found("on-the-axis", 224)
+    at_head = found("beside-the-head", 232)
+    assert len(at_head) == 1 and "e enters db with a step of 8 px" in at_head[0]
+    at_tail = found("beside-the-tail", 224, y=506)
+    assert len(at_tail) == 1 and "e leaves fn with a step of 6 px" in at_tail[0]
+    assert not found("a-turn-of-its-own", 260)
 
 
 def test_lint_wants_the_plain_elasticache_icon_when_there_is_one_engine(tmp_path):

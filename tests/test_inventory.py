@@ -187,6 +187,7 @@ def test_a_large_state_is_reported_as_an_overview_of_groups():
     assert len(out.splitlines()) < 220
     # what the page hides is repeated at the very end, ready to be kept in the generator
     tail = out.split("== For the hand-over")[1]
+    assert re.search(r"^drawn in the box of audit and security services, .*GuardDuty.*CloudTrail", tail, re.M)
     assert "aws_ecs_service x6: market-prod-catalog" in tail and "not drawn - dead-letter queues x5" in tail
 
 

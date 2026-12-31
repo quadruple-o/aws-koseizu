@@ -27,7 +27,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
   レイヤー 1 の欠落、`mxGeometry` の無い頂点、宙に浮いた edge、未知のステンシルをそれぞれ E として検出する。
   `background` 属性と 10 px 未満のフォントは W。
 - **lint の幾何チェック** — 重なったアイコン（overlap）、ページ外（out-of-page）、ラベルを横切る線（edge-crosses-label）、
-  面の中心を外れた矢印（arrowhead-off-centre）、ラベルのある面を通る線（edge-through-label-face）、
+  面の中心を外れた矢印（arrowhead-off-centre）、端の手前の小さな段差（edge-jog）、ラベルのある面を通る線（edge-through-label-face）、
   境界をまたぐラベルと、別の枠の線が横切る枠の左上のアイコン（label-crosses-border）、文字あふれ（text-overflow）、ラベルに接するバッジ（badge-near-label）、
   ほかのアイコンや枠線に近すぎるラベル（label-too-close）、エンジンが 1 つだけの図のエンジン別アイコン（engine-icon）、
   図の外の空白（page-margin）、中身より大きい箱（loose-box）、階層や VPC からはみ出した箱と、枠線が重なる箱（box-over-border）、無関係な 2 本が同じ線に重なる（edge-overlap）、

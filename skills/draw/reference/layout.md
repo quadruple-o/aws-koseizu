@@ -179,7 +179,10 @@ the workload reaches over VPC endpoints goes.
                     above it)
     VPC             30 px outside the tiers on the right and under them, 60 px
                     above; on the left 70 px, for the label of the internet
-                    gateway, which is centred on the left border
+                    gateway, which is centred on the left border. An internet
+                    gateway on the RIGHT border (an egress VPC) needs the same
+                    70 px there; its name stands on two lines either way:
+                    "internet<div>gateway</div>"
     Region / Cloud  Region 50 px above the VPC, 30 below; Cloud 50 above the
                     Region, 30 below, and 30 px under the rule `title()`
                     returns. On the left the Region border stands 40 px past
@@ -1104,6 +1107,9 @@ icon.
   lint reports `edge-overlap` for two unrelated edges on one line and
   `edge-parallel-close` for two under 8 px apart (W) or under 20 px apart over
   a long run (I: fine for the fan out of one face, a reason to look otherwise).
+- A waypoint next to an end lies exactly on the line through that end: take its x or
+  y from the icon (`x + 24`, `y + 24`), not from a number of its own. A few pixels
+  off, and the edge makes a step with its arrowhead sideways on the icon (`edge-jog`).
 - An icon ON a border (an internet gateway, whose centre is on the VPC border: lint
   `gateway-off-border`) is drawn after the box: the builder then puts the page colour behind its label, and behind
   a round line-art glyph, so the border stops at the icon instead of running

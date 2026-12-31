@@ -204,6 +204,8 @@ Besides what step 7 of SKILL.md asks for:
 - the edges by grade, each with its evidence in a few words (「ECS → Aurora:
   セキュリティグループ tcp/5432 と環境変数 DB_HOST」)
 - what was left out or merged, what stayed unwired, and which state was missing
+- the services in the 「監査とセキュリティ」 box, each by name, and that they are
+  drawn without a line to the workload
 - **always, as a line of its own:** 「この図は設定から読んだもので、通信の実績ではありません」
   (in the language of the request) - calls an application makes without an
   IAM resource, a security group rule or an environment variable naming the

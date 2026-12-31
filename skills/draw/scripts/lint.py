@@ -111,6 +111,8 @@ and reports, per file:
                          that border (under 8 px), so that the two lines read as one
   W  arrowhead-off-centre  entry point is not one of the four face centres (review-checklist item 1
                          is 必須: every arrowhead lands on a face centre; only TAILS may fan out)
+  W  edge-jog            the waypoint next to an end is 1 to 16 px off the line through that end: the edge makes a
+                         small step there, and an arrowhead lies sideways on the icon
   I  exit-off-centre     exit point is not a face centre (allowed by layout.md, listed for review)
   I  edge-near-border    an edge runs parallel to a group border closer than 20 px
   W  page-margin         more than 60 px of empty page beyond the drawing on one side (the step
@@ -170,6 +172,7 @@ LINE_H = 1.2          # mxConstants.LINE_HEIGHT
 BADGE_CLEAR = 10      # layout.md: keep ~10 px between a badge and any line
 BADGE_TEXT_CLEAR = 10  # ... and enough from a label and a border that the render shows white
 BOX_CLEAR = 8          # two nested borders; layout.md wants 30 px, the shipped examples keep 20 or more
+JOG = 16               # a waypoint this close to the line through the edge's end was meant to be on it
 LABEL_ICON_CLEAR = 12  # the name of a box or of an edge, and an icon; the shipped examples keep 17 px or more
 LABEL_NAME_CLEAR = 10  # the name of a box and the border of a box inside it; the shipped examples keep 17 px
 LABEL_CLEAR = 6        # an icon's label and another icon; any label and a border it does not cross
@@ -1029,6 +1032,14 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         if (ex, ey) not in CENTRES:
             add("I", "exit-off-centre", "%s: leaves %s at (%g, %g)" % (cid, c["src"], ex, ey))
         for node, fx, fy, what in ((c["src"], ex, ey, "leaves"), (c["tgt"], nx, ny, "enters")):
+            if c["points"] and (fx in (0, 1)) != (fy in (0, 1)):
+                bx0, by0, bx1, by1 = cells[node]["box"]
+                px, py = c["points"][0 if what == "leaves" else -1]
+                axis, at, on = ("y", py, by0 + fy * (by1 - by0)) if fx in (0, 1) else ("x", px, bx0 + fx * (bx1 - bx0))
+                if 1 <= abs(at - on) < JOG:
+                    add("W", "edge-jog", "%s %s %s with a step of %d px: the waypoint next to it has %s = %g, the end is at "
+                        "%s = %g. Take the coordinate from the icon (x + 24, y + 24)"
+                        % (cid, what, node, round(abs(at - on)), axis, at, axis, on))
             face = label_face.get(node)
             hit = (face == "bottom" and fy == 1) or (face == "top" and fy == 0) or (face == "right" and fx == 1)
             if hit:
@@ -1461,7 +1472,10 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                            "the line runs through the label: draw the icon AFTER an unfilled box and the "
                            "builder masks it"))
                 else:
-                    add("W", "label-crosses-border", "%s %s crosses the border of %s" % (lb.owner, lb.desc, gid))
+                    room = "" if cells.get(lb.owner, {}).get("kind") != "icon" else (
+                        ": break the name into two lines (internet<div>gateway</div>), or widen the space between the icon "
+                        "and that border - 70 px on the side of the VPC where the internet gateway stands")
+                    add("W", "label-crosses-border", "%s %s crosses the border of %s%s" % (lb.owner, lb.desc, gid, room))
     # A box begins with its corner icon (the padlock of a subnet): the border of another box does not run through it.
     for g in group_box.values():
         if gric_of(cells[g.owner]):

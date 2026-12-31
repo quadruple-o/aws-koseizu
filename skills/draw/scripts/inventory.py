@@ -1000,6 +1000,9 @@ def report(inv: Inventory, several: bool) -> list[str]:
         for name, ns in members.items():
             if len(ns) > 1:
                 out.append("%s: %s" % (name.replace("GROUP ", ""), ", ".join(n.label() or n.name for n in ns)))
+        if audit:
+            out.append("drawn in the box of audit and security services, without an edge to the workload: %s"
+                       % ", ".join(dict.fromkeys(AUDIT[n.type] for n in audit if n.type in AUDIT)))
         if dlqs:
             out.append("not drawn - dead-letter queues x%d: %s" % (len(dlqs), ", ".join(n.label() or n.name for n in dlqs)))
         if watching:
