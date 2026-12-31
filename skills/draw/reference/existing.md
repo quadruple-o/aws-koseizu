@@ -47,14 +47,14 @@ is and say in the hand-over which state is missing.
 | `VPC` | One VPC box each. The CIDR goes on the VPC label as usual |
 | `subnets ... public / private / isolated`, with `holds:` | The tiers. A public group is the public tier; a private or isolated group that holds compute is the application tier; one that holds databases or caches is the data tier. Two groups with the same role are one tier. A tier is labelled public or private with its zones, not by the Terraform name; CIDRs only when the request asks for them |
 | `aws_nat_gateway`, `aws_internet_gateway` | ONE NAT gateway icon in the public tier with the zones it is in; the internet gateway on the VPC border. Only if listed |
-| `aws_vpc_endpoint` lines | The ONE 「VPC エンドポイント経由」 box, holding the services that have an endpoint AND an edge or a call from something drawn (`ecr.dkr` + `ecr.api` are one ECR icon; `logs` is CloudWatch Logs). No endpoint lines: the same services sit outside the VPC without that box |
-| A line under `Resources` | One icon with its zones. `x2`, `x4` is still ONE icon; two only where the roles differ (`aws_rds_cluster_instance x2` with `writer=True/False` is the writer and the reader inside the cluster's frame, each with its own zone) |
+| `aws_vpc_endpoint` lines | The ONE 「VPC エンドポイント経由」 box, holding the services that have an endpoint AND an edge or a call from something drawn (`ecr.dkr` + `ecr.api` are one ECR icon; `logs` is CloudWatch Logs). A function outside the VPC does not use the endpoints: its edge goes to the icon in the box, not to the box (W `endpoint-from-outside`). No endpoint lines: the same services sit outside the VPC without that label. Three or more that one thing calls go into ONE `stage()` box labelled 「リージョナルサービス」 ("regional services") with ONE arrow from the caller to the box, and the hand-over lists the evidence per service; one or two have an arrow each |
+| A line under `Resources` | One icon with its zones. `x2`, `x4` is still ONE icon; two only where the roles differ (`aws_rds_cluster_instance x2` with `writer=True/False` is the writer and the reader inside the cluster's frame, each with its own zone). Terraform code never says which one is the writer, and an Aurora cluster always has one: `count = 2` is a writer in the first zone and a reader in the second, and the hand-over says that the zone of the writer is assumed |
 | `aws_db_instance` with `multi_az=True` | Two icons, *プライマリ* and *スタンバイ*, when the line says the primary's zone (`availability_zone=`); otherwise ONE icon with the sub-label *プライマリ／スタンバイ* and both zones - which one is where is then not in the state |
 | `BOX "Audit and security"` (`aws_guardduty_detector`, `aws_securityhub_account`, `aws_inspector2_enabler`, `aws_config_configuration_recorder`, `aws_cloudtrail` ...) | ONE stage box 「監査とセキュリティ」 under the VPC (under the last stage when there is no VPC), the services in one row in the order of the `BOX` line, no edge to the workload; a bucket the line lists is the trail's log bucket, last in the row, with the one arrow CloudTrail → S3 → `layout.md` "Audit and security services". In an overview too: these icons are never dropped |
 | `aws_ecs_cluster` + `aws_ecs_service` | The cluster frame, a service frame per `aws_ecs_service` and its task, as `reference/layout.md` → "ECS and EKS" draws them. Two to four services: `ContainerGrid` ("ECS and EKS in detail") with ONE row, `grid.zone("1a, 1c")` or, on the EC2 launch type, `grid.node("EC2 instance", "1a, 1c")`, and a column per service. Task and node counts are drawn only when the request asks for them. Edges listed from or to the `aws_ecs_service` attach to its service frame |
 | `aws_eks_cluster` + `aws_eks_node_group` | The cluster is the "Amazon EKS cluster" frame (`frame(gricon="eks")`) in the tier its subnets are, the node group is the node box in it and the Pod stands in that, as `reference/layout.md` → "ECS and EKS" draws them; no control plane icon unless the request is about it. **An edge listed from the `aws_eks_cluster` (a security group rule, an `IRSA role` or `Pod Identity role`) is what its Pods do: it leaves the cluster frame.** What Kubernetes itself creates - the load balancer of an Ingress, DNS records - is not in a state: do not draw one, and say so in the hand-over |
 | `aws_cloudwatch_log_group` (any number) | One CloudWatch Logs icon |
-| `aws_acm_certificate`, `aws_secretsmanager_secret` with an edge | An icon when it fits (`arrows="none"` for a certificate on a load balancer); otherwise step text, and the hand-over says it was left out |
+| `aws_acm_certificate`, `aws_secretsmanager_secret` with an edge | An icon (`arrows="none"` for a certificate on a load balancer). In an overview always, like every line of `== Edges`: without an endpoint it stands outside the VPC, under the endpoint box, and the canvas grows for it. Only in a detailed diagram that has no room left: step text, and the hand-over says it was left out |
 | `not AWS` types | Outside the AWS Cloud box, if drawn at all |
 | `Entry` | The 「利用者」 actor outside the AWS Cloud, with an edge to what the internet reaches first: the Route 53 record or CloudFront distribution wired in front, else the load balancer or API itself |
 
@@ -124,7 +124,7 @@ resource list; the evidence is in the blocks. Read the ones that carry it:
 
 The same rules apply: an edge needs one of these, a bare `refers to` (a
 subnet, a VPC) is placement, not communication. `count = 2` over a list of
-zones is two zones. A `module` whose source is a directory in the repository
+zones is two zones; on `aws_rds_cluster_instance` it is a writer and a reader. A `module` whose source is a directory in the repository
 is scanned with the rest; a registry module (`terraform-aws-modules/vpc/aws`)
 is not expanded - draw what its inputs say (`azs`, `private_subnets`,
 `enable_nat_gateway`) and say so. The code is what is declared, not what is
@@ -191,7 +191,7 @@ write it**, as a comment block:
 ```
 
 `build.py` prints that block back at the end of every build. Every line
-of it goes into the hand-over (the names unchanged, the rest in the language
+of it goes into the hand-over, which is your final answer (the names unchanged, the rest in the language
 of the request), with the edges you left out and the sentence that a part
 can be drawn in detail on request
 (「注文の流れだけ、のように範囲を指定すると、その部分を 1 つずつのアイコンで描けます」).
@@ -204,6 +204,10 @@ Besides what step 7 of SKILL.md asks for:
 - the edges by grade, each with its evidence in a few words (「ECS → Aurora:
   セキュリティグループ tcp/5432 と環境変数 DB_HOST」)
 - what was left out or merged, what stayed unwired, and which state was missing
+- the engine of each database (「Aurora PostgreSQL 16.4」): the page says "Amazon
+  Aurora", and without a step panel nothing else on it names the engine
+- the services in the 「監査とセキュリティ」 box, each by name, and that they are
+  drawn without a line to the workload
 - **always, as a line of its own:** 「この図は設定から読んだもので、通信の実績ではありません」
   (in the language of the request) - calls an application makes without an
   IAM resource, a security group rule or an environment variable naming the

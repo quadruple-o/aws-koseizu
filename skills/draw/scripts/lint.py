@@ -21,6 +21,11 @@ and reports, per file:
   W  resource-as-service a stencil that exists only as a resource (line-art) icon - cloudfront_functions,
                          lambda_function, queue ... - drawn with service(), the filled square AWS never
                          ships for it: use icon()
+  W  service-as-resource the line art of a part (cloudwatch_logs, queue, topic, lambda_function) under the name of the
+                         product ("Amazon CloudWatch Logs"): service("cloudwatch_2"), "sqs", "sns", "lambda"
+  W  engine-icon         the glyph of one ElastiCache engine (elasticache_for_valkey ...) in a diagram that has
+                         no other engine: service("elasticache") with the engine in the italic sub-label. Or a
+                         wordmark as an icon (rds_mysql_instance, aurora_instance ...): service("rds"), service("aurora")
   W  aws-publication     a text claims the page is an AWS publication: the "AWS Reference Architecture"
                          wordmark, the review line, Amazon's copyright notice. Stays out even when the
                          request asks for it (reference/style.md -> "Branding")
@@ -55,6 +60,8 @@ and reports, per file:
   W  container-levels    ECS or EKS in a subnet without its levels: cluster > service > task, cluster > Node >
                          Pod (layout.md -> "ECS and EKS"). Services and Deployments cross the machines they run
                          on: a task or Pod beside every machine, or a service inside one machine, is wrong too
+  W  endpoint-from-outside  an edge joins the box of VPC endpoints to something outside every VPC, which reaches
+                         the service without them: draw the edge to the icon in the box
   W  endpoint-fan-out    three or more edges from one icon inside a VPC to icons that all sit outside
                          it, to its right: the services reached over VPC endpoints are ONE stage()
                          box labelled "VPC エンドポイント経由" with ONE arrow, not an arrow per service
@@ -101,10 +108,16 @@ and reports, per file:
   W  lb-outside-subnet   a diagram that draws a public subnet has a load balancer glyph outside
                          every subnet, or an internet-facing one inside a private subnet
   W  label-crosses-border  a label box, or the icon in a box's corner, is crossed by the border line of another box
+  W  label-too-close     the name of a box or the label of an edge is under 12 px from an icon (a stage box's name
+                         on top of its first icon), the name of a box under 10 px from a border inside it, or any
+                         label under 6 px from another icon or a border
   W  box-over-border     a frame, a node or a stage box stands mostly inside a subnet, a VPC, a Region, an account or
-                         the AWS Cloud and sticks out over its border
+                         the AWS Cloud and sticks out over its border; or a box inside one of them has a side on
+                         that border (under 8 px), so that the two lines read as one
   W  arrowhead-off-centre  entry point is not one of the four face centres (review-checklist item 1
                          is 必須: every arrowhead lands on a face centre; only TAILS may fan out)
+  W  edge-jog            the waypoint next to an end is 1 to 16 px off the line through that end: the edge makes a
+                         small step there, and an arrowhead lies sideways on the icon
   I  exit-off-centre     exit point is not a face centre (allowed by layout.md, listed for review)
   I  edge-near-border    an edge runs parallel to a group border closer than 20 px
   W  page-margin         more than 60 px of empty page beyond the drawing on one side (the step
@@ -163,6 +176,11 @@ SHAPES_JSON = Path(__file__).resolve().parent.parent / "reference" / "aws4-shape
 LINE_H = 1.2          # mxConstants.LINE_HEIGHT
 BADGE_CLEAR = 10      # layout.md: keep ~10 px between a badge and any line
 BADGE_TEXT_CLEAR = 10  # ... and enough from a label and a border that the render shows white
+BOX_CLEAR = 8          # two nested borders; layout.md wants 30 px, the shipped examples keep 20 or more
+JOG = 16               # a waypoint this close to the line through the edge's end was meant to be on it
+LABEL_ICON_CLEAR = 12  # the name of a box or of an edge, and an icon; the shipped examples keep 17 px or more
+LABEL_NAME_CLEAR = 10  # the name of a box and the border of a box inside it; the shipped examples keep 17 px
+LABEL_CLEAR = 6        # an icon's label and another icon; any label and a border it does not cross
 BORDER_CLEAR = 20     # layout.md: >= 20 px between a line and a parallel box border
 # boundaries a regional service may sit in and still be "outside everything"
 OUTER_GRICONS = {"group_aws_cloud", "group_aws_cloud_alt", "group_region", "group_account"}
@@ -186,7 +204,11 @@ MIN_ENDPOINT_FAN = 3
 # "Load balancers"): subnet boxes are one per tier for the whole VPC, filled,
 # without a CIDR, and every load balancer glyph sits inside the subnets its
 # nodes live in.
-SUBNET_LABEL = re.compile(r"(?i)\b(public|private)\s+subnet\b")
+SUBNET_LABEL = re.compile(r"(?i)\b(public|private|isolated)\s+subnet\b")
+ENDPOINT_BOX = re.compile(r"(?i)VPC\s*(エンドポイント|endpoint)")     # the stage box of the services reached over VPC endpoints
+SQUARE_OF = {"cloudwatch_logs": "cloudwatch_2", "queue": "sqs", "topic": "sns", "lambda_function": "lambda",
+             "cloudwatch_synthetics": "cloudwatch_2"}
+WORDMARK = re.compile(r"(rds|aurora)_(\w+_)?instance(_alt)?")     # "MySQL", "Amazon Aurora" written into the icon
 CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 LB_SHAPES = {"elastic_load_balancing", "application_load_balancer", "network_load_balancer",
              "classic_load_balancer", "gateway_load_balancer"}
@@ -198,12 +220,17 @@ from awsdiagram import GRICON_SIZE, MULTI_AZ_DASH  # noqa: E402  the corner icon
 # drawing that does not read - a line through a label, two icons on top of each other - whoever asked for it,
 # or a text that would pass the page off as an AWS publication.
 ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
-           "container-levels", "endpoint-fan-out", "frame-restates-icon", "gateway-off-border", "global-in-region",
+           "container-levels", "endpoint-fan-out", "endpoint-from-outside", "engine-icon", "frame-restates-icon", "gateway-off-border", "global-in-region",
            "lb-outside-subnet", "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
+           "service-as-resource",
            "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
            "zone-twins"}
 BORDER_TOL = 6                              # px an internet gateway's centre may be off the VPC border
+# asked("zone-twins", words): the words speak of the drawing, not of where or how many run (「各 AZ に追加」,
+# 「AZ ごとに 1 台ずつ」)
+HOW_DRAWN = re.compile(r"描|書[いかき]|図示|アイコン|(?:分けて|並べて|別々に)(?:表示|見せ)|"
+                       r"\b(?:draw|drawn|icons?|depict(?:ed)?|show\s+(?:both|each|one|two|three))\b", re.I)
 ASKED_FOR = "asked for by the user: "       # how a finding starts that asked() turned from W into I
 # "1a", "ap-northeast-1a", or a number of zones ("2AZ").
 # The borders name ASCII letters: \b and \w count a Japanese character as part of the word, and "1aのみ" is a zone.
@@ -533,6 +560,29 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             add("W", "resource-as-service", "%s: %s is a resource icon (line art) drawn as a service tile, a "
                 "form AWS never ships; draw it with d.icon(), or - if you mean the whole SERVICE - with the "
                 "service's own stencil (reference/icons.md -> \"Service icon or resource icon\")" % (cid, n))
+    for cid in order:
+        n = str(cells[cid]["style"].get("shape", ""))[len("mxgraph.aws4."):]
+        first = (html_lines(cells[cid]["value"]) or [""])[0]
+        if n in SQUARE_OF and re.match(r"(Amazon|AWS)\s", first):
+            add("W", "service-as-resource", "%s: %s is the line art of a part of the service, and the label names the product: "
+                "d.service(\"%s\", ..) with the same label - the filled square (reference/icons.md -> \"Service icon or "
+                "resource icon\")" % (cid, n, SQUARE_OF[n]))
+    engines = {}
+    for cid in order:
+        for key in ("shape", "resIcon"):
+            n = str(cells[cid]["style"].get(key, ""))
+            if n.startswith("mxgraph.aws4.elasticache_for_"):
+                engines.setdefault(n[len("mxgraph.aws4."):], cid)
+    for cid in order:
+        n = str(cells[cid]["style"].get("shape", ""))[len("mxgraph.aws4."):]
+        n = str(cells[cid]["style"].get("resIcon", ""))[len("mxgraph.aws4."):] if n == "resourceIcon" else n
+        if WORDMARK.fullmatch(n):
+            add("W", "engine-icon", "%s: %s is a wordmark, not an icon: d.service(\"%s\") with the engine in the name or the "
+                "italic sub-label (reference/icons.md -> \"Names that draw the wrong thing\")" % (cid, n, n.split("_")[0]))
+    if len(engines) == 1:
+        n, cid = next(iter(engines.items()))
+        add("W", "engine-icon", "%s: %s tells engines apart and this diagram has one: d.service(\"elasticache\") with the "
+            "engine in the italic sub-label (reference/icons.md -> \"Names that draw the wrong thing\")" % (cid, n))
 
     # ---- what must not be written on the page: AWS branding (or a disclaimer in
     #      its place) and anything that identifies a real account
@@ -646,6 +696,21 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             if past > 1 and shared > 0.5 * (x1 - x0) * (y1 - y0):
                 add("W", "box-over-border", "%s sticks out %d px over the border of %s: move it in, or widen %s; 30 px "
                     "between the two borders (reference/layout.md -> \"Margins\")" % (cid, round(past), out, out))
+
+    # Two nested borders on top of each other: the subnet whose right side is the VPC's right side.
+    for cid in groups:
+        if cid in az_ids or is_multi_az(cells[cid]) or cells[cid]["style"].get("rounded") == "1":
+            continue
+        x0, y0, x1, y1 = cells[cid]["box"]
+        for out in groups:
+            bx0, by0, bx1, by1 = cells[out]["box"]
+            if out == cid or gric_of(cells[out]) not in BOUNDARY_GRICONS:
+                continue
+            sides = {"left": x0 - bx0, "top": y0 - by0, "right": bx1 - x1, "bottom": by1 - y1}
+            side = min(sides, key=sides.get)
+            if -1 <= sides[side] < BOX_CLEAR and max(sides.values()) > 1:
+                add("W", "box-over-border", "the %s side of %s is on the border of %s (%d px): 30 px between the two "
+                    "borders (reference/layout.md -> \"Margins\")" % (side, cid, out, max(0, round(sides[side]))))
 
     # An internet gateway stands ON the border of its VPC (layout.md). Its VPC is the box it stands in or that an
     # edge of it leads into; with neither nothing tells which VPC it belongs to, and it is left alone. Any side
@@ -859,6 +924,9 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         if gric_of(cells[f]) == "ecs" and "ecs_service" not in names:
             add("W", "container-levels", "%s: an ECS cluster holds its services; put a frame (gricon "
                 "\"ecs_service\") with the task icon in it" % f)
+        if gric_of(cells[f]) == "eks" and nodes and "container_1" not in names:
+            add("W", "container-levels", "%s: the Node box %s is empty; the Pods run on it: put the Pod icon "
+                "(icon(\"container_1\")) in it" % (f, nodes[0]))
         if (gric_of(cells[f]) == "eks" and not names & {"group_ec2_instance_contents", "ec2", "instance2"}
                 and "fargate" not in " ".join(label_of(x) for x in held + [f]).lower()):
             add("W", "container-levels", "%s: an EKS cluster holds Nodes and the Pods run on them; put a Node box "
@@ -990,6 +1058,14 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         if (ex, ey) not in CENTRES:
             add("I", "exit-off-centre", "%s: leaves %s at (%g, %g)" % (cid, c["src"], ex, ey))
         for node, fx, fy, what in ((c["src"], ex, ey, "leaves"), (c["tgt"], nx, ny, "enters")):
+            if c["points"] and (fx in (0, 1)) != (fy in (0, 1)):
+                bx0, by0, bx1, by1 = cells[node]["box"]
+                px, py = c["points"][0 if what == "leaves" else -1]
+                axis, at, on = ("y", py, by0 + fy * (by1 - by0)) if fx in (0, 1) else ("x", px, bx0 + fx * (bx1 - bx0))
+                if 1 <= abs(at - on) < JOG:
+                    add("W", "edge-jog", "%s %s %s with a step of %d px: the waypoint next to it has %s = %g, the end is at "
+                        "%s = %g. Take the coordinate from the icon (x + 24, y + 24)"
+                        % (cid, what, node, round(abs(at - on)), axis, at, axis, on))
             face = label_face.get(node)
             hit = (face == "bottom" and fy == 1) or (face == "top" and fy == 0) or (face == "right" and fx == 1)
             if hit:
@@ -1205,9 +1281,11 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                      or abs(cells[x]["box"][edge_at] - cells[cid]["box"][edge_at]) < 1
                      and same_scope(cells[x]["box"], cells[cid]["box"])]
             if cid == tiers[0] and min(over[x] for x in tiers) > 0.5:
+                limit = BOX_SLACK_MAX + (BADGE_ROOM if no_badges else 0)
                 add("W", "loose-box", "%s: every subnet tier has more than %d px between its %s border and the "
-                    "nearest thing inside it; make the tiers (and the VPC) narrower"
-                    % (", ".join(tiers), BOX_SLACK_MAX, side))
+                    "nearest thing inside it; make the tiers narrower: move the %s border of all of them %d px inwards, "
+                    "and the VPC's with them"
+                    % (", ".join(tiers), limit, side, side, math.ceil(min(over[x] for x in tiers)) + limit - BOX_SLACK_MAX))
 
     # ---- overlaps between painted boxes (labels, glyphs, badges); group boxes excluded
     solid = [b for b in boxes if b.kind in ("label", "icon", "badge")]
@@ -1237,6 +1315,29 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 add("W", "badge-near-label", "badge %s is %.0f px from the label of %s (want %d); "
                     "a centred group label sits just inside its border, so a corner badge lands on it"
                     % (bb.owner, gap, lb.owner, BADGE_TEXT_CLEAR))
+
+    # ---- labels: the estimate is a few px short under the text, so what is nearly touching here touches in the
+    #      render. The nearest icon and the nearest border only: moving that one settles the others
+    group_boxes = [b for b in boxes if b.kind == "groupbox"]
+    icon_boxes = [b for b in boxes if b.kind == "icon"]
+    for lb in labels:
+        near = min(((box_gap(lb, ic), ic.owner) for ic in icon_boxes if ic.owner != lb.owner), default=None)
+        want = LABEL_CLEAR if cells.get(lb.owner, {}).get("kind") == "icon" else LABEL_ICON_CLEAR
+        if near and 0 < near[0] < want:
+            add("W", "label-too-close", "the label of %s is %.0f px from the icon of %s (want %d): move the icon away "
+                "from it or make the box larger - under a box's own label the first icon stands 60 to 80 px below the "
+                "box's top" % (lb.owner, near[0], near[1], want))
+        gaps = []
+        for gb in group_boxes:
+            if gb.owner == lb.owner or is_multi_az(cells[gb.owner]):
+                continue
+            within = min(lb.x0 - gb.x0, gb.x1 - lb.x1, lb.y0 - gb.y0, gb.y1 - lb.y1)
+            gaps.append((within if within > 0 else box_gap(lb, gb), gb.owner))
+        near = min((g for g in gaps if g[0] > 0), default=None)
+        want = LABEL_NAME_CLEAR if cells.get(lb.owner, {}).get("kind") == "group" else LABEL_CLEAR
+        if near and near[0] < want:
+            add("W", "label-too-close", "the label of %s is %.0f px from the border of %s (want %d): widen the box, or "
+                "move one of them - a box inside another starts 50 px below its top" % (lb.owner, near[0], near[1], want))
 
     # ---- every number on the picture has its step in the panel, and the reverse: a step added or dropped
     #      late leaves the badges after it pointing at the wrong text, and nothing else notices
@@ -1313,6 +1414,17 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                 "the column, dep-<name> or svc-<name>; in an overview with one xN icon the cluster frame) - a store that "
                 "nothing reads or writes is not part of the architecture" % (ids[0], len(ids), name))
 
+    # ---- a VPC endpoint serves what is inside its VPC: a function outside every VPC calls the service itself
+    for cid in order:
+        c = cells[cid]
+        ends = (c.get("src"), c.get("tgt")) if c["kind"] == "edge" and vpc_boxes else ()
+        for box_, other in (ends, ends[::-1]) if all(e in cells and "box" in cells[e] for e in ends) and ends else ():
+            if box_ in groups and not gric_of(cells[box_]) and ENDPOINT_BOX.search(label_of(box_)) \
+                    and not any(same_scope(cells[other]["box"], v) or inside(cells[other]["box"], v) for v in vpc_boxes):
+                add("W", "endpoint-from-outside", "%s joins %s, the box of VPC endpoints, to %s, which stands outside the VPC "
+                    "and does not use them: draw the edge to the icon of the service it calls (in the box or not)"
+                    % (cid, box_, other))
+
     # ---- regional services reached over VPC endpoints are ONE group with ONE
     #      arrow (layout.md -> "Regional services reached over VPC endpoints").
     #      Three or more edges from one icon or frame inside a VPC to icons that all sit
@@ -1339,7 +1451,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         tgts = list(dict.fromkeys(tgts))
         if len(tgts) >= MIN_ENDPOINT_FAN:
             add("W", "endpoint-fan-out", "%s sends one edge each to %s, all outside the VPC and to its right: "
-                "group them in ONE stage() box (\"VPC endpoints\") and draw ONE arrow from %s to the box "
+                "group them in ONE stage() box (\"VPC endpoints\", or \"regional services\" where nothing says that "
+                "there are endpoints) and draw ONE arrow from %s to the box "
                 "(layout.md -> \"Regional services reached over VPC endpoints\")"
                 % (src, ", ".join(tgts), src))
 
@@ -1398,7 +1511,13 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                            "the line runs through the label: draw the icon AFTER an unfilled box and the "
                            "builder masks it"))
                 else:
-                    add("W", "label-crosses-border", "%s %s crosses the border of %s" % (lb.owner, lb.desc, gid))
+                    st = cells.get(lb.owner, {}).get("style", {})
+                    room = "" if cells.get(lb.owner, {}).get("kind") != "icon" else (
+                        ": break the name into two lines (internet<div>gateway</div>), or widen the space between the icon "
+                        "and that border - 70 px on the side of the VPC where the internet gateway stands"
+                        if "internet_gateway" in str(st.get("shape", "")) + str(st.get("resIcon", "")) else
+                        ": break the name into two lines with <div>, or move the icon away from that border")
+                    add("W", "label-crosses-border", "%s %s crosses the border of %s%s" % (lb.owner, lb.desc, gid, room))
     # A box begins with its corner icon (the padlock of a subnet): the border of another box does not run through it.
     for g in group_box.values():
         if gric_of(cells[g.owner]):

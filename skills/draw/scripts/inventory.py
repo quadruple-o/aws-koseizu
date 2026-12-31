@@ -997,9 +997,13 @@ def report(inv: Inventory, several: bool) -> list[str]:
         out.append("== For the hand-over (an overview hides these. Copy the lines below into the generator NOW, as a comment "
                    "block whose first line starts '# HAND-OVER:' - build.py prints the block back after every clean build - "
                    "and put every one of them into the hand-over)")
+        out.append("This diagram was read from the configuration; it is no record of real traffic.")
         for name, ns in members.items():
             if len(ns) > 1:
                 out.append("%s: %s" % (name.replace("GROUP ", ""), ", ".join(n.label() or n.name for n in ns)))
+        if audit:
+            out.append("drawn in the box of audit and security services, without an edge to the workload: %s"
+                       % ", ".join(dict.fromkeys(AUDIT[n.type] for n in audit if n.type in AUDIT)))
         if dlqs:
             out.append("not drawn - dead-letter queues x%d: %s" % (len(dlqs), ", ".join(n.label() or n.name for n in dlqs)))
         if watching:

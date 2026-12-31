@@ -32,7 +32,6 @@ SKILL = ROOT / "skills" / "draw"
 OUT = ROOT / "docs" / "gallery"
 PAGE = ROOT / "docs" / "gallery.md"
 WIDTH = 1800                             # px; the renders are twice the canvas, about 4000 wide
-# L2 case -> (file name, keep the editable .drawio.png)
 
 
 def asks_for_steps(case: dict) -> bool:
@@ -47,11 +46,13 @@ def build_env(case: dict) -> dict[str, str]:
 
 def shrink(src: Path, dest: Path, steps: bool = False) -> None:
     """WIDTH for the picture alone. With the step panel exactly half the render, which is the canvas at 1:1: the
-    panel's 16 px text would be 10 px high at WIDTH. A palette then keeps the larger file at the size of the others."""
+    panel's 16 px text would be 10 px high at WIDTH. A palette then keeps the larger file at the size of the others.
+    Octree, because Pillow's default (median cut) merged the orange of compute and the red of security into one."""
     with Image.open(src) as im:
         im = im.convert("RGB")
         if steps:
-            im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS).quantize(256, dither=Image.Dither.NONE)
+            im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
+            im = im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
         elif im.width > WIDTH:
             im = im.resize((WIDTH, round(im.height * WIDTH / im.width)), Image.LANCZOS)
         im.save(dest, optimize=True)

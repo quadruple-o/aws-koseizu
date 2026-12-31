@@ -45,7 +45,8 @@ that reaches CloudWatch Logs, SQS or ECS as a regional service from outside
 draws the service's own square — `service("cloudwatch_2", "Amazon CloudWatch
 Logs")`, `service("sqs")`, `service("ecs")` — with the full product name as
 the label and the role in the italic sub-label. The giveaway in a render is a
-column of filled squares with one line-art glyph in it; the checklist catches
+column of filled squares with one line-art glyph in it; lint reports it as W
+`service-as-resource` (a task on its own as `container-levels`), and the checklist has
 it as item 22.
 
 `lint.py` checks both traps. `stencil-superseded` (W) names the current glyph
@@ -158,7 +159,7 @@ not in the tables above.
 | --- | --- | --- |
 | Amazon ECS as one icon | `icon("ecs_service")` or `icon("ecs_task")` on its own — a stack of cards, one card, which do not read as ECS without the frames around them | in a VPC the levels (cluster > service > task); outside one `service("ecs")`, the filled square |
 | Amazon Aurora | `aurora_instance`, `aurora_instance_alt` — the "Amazon Aurora" wordmark, illegible at diagram size | `aurora` (cylinder with a spark) for every instance, role in the sub-label |
-| RDS instance | `rds_instance`, `rds_instance_alt`, `rds_postgresql_instance` ... — wordmarks | `db_instance` / `db_instance_standby` / `db_instance_read_replica`, or `service("rds")` |
+| RDS instance | `rds_instance`, `rds_instance_alt`, `rds_postgresql_instance`, `rds_mysql_instance` ... — wordmarks (W `engine-icon`) | `db_instance` / `db_instance_standby` / `db_instance_read_replica`, or `service("rds")` |
 | EC2 instance | `instance` — an empty rounded square | `instance2` (chip); `ec2` is the service glyph, `instances` a stack |
 | VPC endpoint (only where the endpoint ITSELF is the subject; a diagram that merely reaches services over one draws no glyph — layout.md "Regional services reached over VPC endpoints") | `vpc_privatelink`, `privatelink` via `icon()` — the PrivateLink service glyph without its square | `endpoints` |
 | IAM, KMS | `iam`, `kms` — an empty red square from either call | `identity_and_access_management`, `key_management_service` |
@@ -172,7 +173,7 @@ not in the tables above.
 | Application Load Balancer | `elastic_load_balancing` via `icon()` — a service glyph as line art, and a filled square per AZ, which reads as two load balancers | always `service("elastic_load_balancing")` labelled `ALB` with its zones, on the spine of the tier its nodes live in — see "Load balancers: one ordinary icon" |
 | Availability Zone | `group_availability_zone` — exists in draw.io (pin glyph); the package has no AZ group icon | the zones in the labels (`az=`); `az()`, no group icon, when the request asks for the frames |
 | VPC | `group_vpc` — cloud with a lock, earlier artwork | `group_vpc2` (cloud with a shield) |
-| ElastiCache engine | `service("elasticache_for_valkey")` — an engine glyph on a square | `service("elasticache")` + italic engine; `icon("elasticache_for_valkey")` only to tell engines apart |
+| ElastiCache engine | `service("elasticache_for_valkey")` — an engine glyph on a square | `service("elasticache")` + italic engine; `icon("elasticache_for_valkey")` only to tell engines apart (W `engine-icon` when the diagram has one engine) |
 | Corporate data center as an icon | `corporate_data_center`, `corporate_data_center2` — draw.io-only glyphs | the `group_corporate_data_center` boundary, or `office_building` |
 
 ## One service, many instances

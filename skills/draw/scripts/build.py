@@ -177,19 +177,24 @@ def hand_over_notes(generator: Path) -> None:
     except OSError:
         return
     block: list[str] = []
-    inside = False
+    inside = comment = False
     for line in lines:
         text = line.strip()
-        if text.startswith("# HAND-OVER:"):
-            inside = True
-            text = "# " + text[len("# HAND-OVER:"):].strip()
-        elif inside and not text.startswith("#"):
+        if re.match(r"#?\s*HAND-OVER:", text):         # a comment block, or the same lines in the docstring
+            inside, comment = True, text.startswith("#")
+            text = text.split("HAND-OVER:", 1)[1]
+        elif inside and (not text.startswith("#") if comment else not text or text.startswith(('"""', "'''"))):
             break
+        closing = inside and not comment and text.rstrip().endswith(('"""', "'''"))
+        text = text.rstrip()[:-3] if closing else text
         if inside and text.lstrip("# ").strip():
             block.append("    " + text.lstrip("#").strip())
+        if closing:
+            break
     if block:
-        print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block - every line below goes into the hand-over "
-              "(names unchanged, the rest in the language of the request):")
+        print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block. The hand-over is YOUR FINAL ANSWER: whoever "
+              "called you sees that text and nothing else. COPY every line below into that answer, all the names in it "
+              "(names unchanged, the rest in the language of the request); \"the names are in the generator\" is not enough:")
         for b in block:
             print(b.encode("ascii", "backslashreplace").decode("ascii"))
 

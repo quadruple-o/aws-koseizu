@@ -127,6 +127,13 @@ pull from ECR; a store the application was given gets the edge from the
 application. Leaving one of those out because "the request did not ask for
 it" is the same mistake as inventing a route.
 
+**Every thing the request names has an icon of its own** - also a part of a
+service, such as a CloudFront Function, a dead-letter queue or an ACM
+certificate. A name that stands only in the sub-label of another icon, or only
+in the step text, is a thing left out. When the service it belongs to has no
+free face, it shares one with the others attached there (layout.md -> "Services
+outside the VPC").
+
 **A brief that gives only the application's requirements is enough.**
 「コンテナで動く Web アプリの本番環境。AZ 障害でも止まらないこと、DB は
 PostgreSQL 互換、静的ファイルは S3」 names no load balancer, no subnet and no
@@ -184,8 +191,9 @@ change.
 
 **Revising an existing diagram?** Its generator is `<same name>.py` beside the
 `.drawio.png`. Rebuild it into the scratchpad and `diff` against the shipped
-diagram first (`drawio_png.py --extract <shipped> a.drawio` and compare), so
-you know the generator really is the source of what shipped. Read the shipped
+diagram first (`drawio_png.py --extract <shipped> <scratchpad>/a.drawio`), so
+you know the generator really is the source of what shipped. No `.drawio` and no
+copy made for this comparison may stay in the user's directory. Read the shipped
 PNG as a baseline, then edit the generator and rebuild; never patch the XML.
 An older generator may put a versioned plugin path on `sys.path`
 (`.../plugins/cache/aws-koseizu/aws-koseizu/<version>/skills/draw/scripts`);
@@ -440,6 +448,10 @@ To poke at the viewer in a real browser instead, see
 `reference/known-issues.md` → "Interactive preview (Playwright)".
 
 ### 7. Ship
+
+"The hand-over" is your final answer. The conversation that called you sees that
+text and nothing else of your work, so everything these pages say the hand-over
+carries is written there, in full.
 
 Hand over a build without an E whose render you have read: `<name>.drawio.png`
 and the generator `<name>.py`, and nothing else.

@@ -77,8 +77,9 @@ user's own words; the W becomes an I and the build is clean:
     one icon per zone         an icon each, its own zone in its label;
                               asked("zone-twins", ..). For words about how it is
                               DRAWN (「NAT gateway を AZ ごとに描いて」, 「2 つ描いて」,
-                              「アイコンは AZ ごとに」). 「各 AZ に追加」 and
-                              「AZ ごとに置く」 say where it runs: one icon, (2AZ)
+                              「アイコンは AZ ごとに」). 「各 AZ に追加」,
+                              「AZ ごとに置く」 and 「1 台ずつ」 say where and how
+                              many run: one icon, (2AZ)
     no zones in the labels    no az= anywhere, and the private tiers with
                               label="Private subnet"; asked("zone-missing", ..)
     nodes, Pods, tasks,       "ECS and EKS in detail": no W, so no asked()
@@ -111,8 +112,10 @@ page and empty bands inside boxes make the diagram smaller when it is scaled
 to fit a slide or a README, and they say nothing. `lint.py` reports
 `page-margin` (more than 60 px of empty page beyond the drawing on a side),
 `loose-box` (a border more than 60 px — the top border 100 px — from the
-nearest thing inside it) and `box-over-border` (a box that sticks out of the tier
-or VPC it stands in).
+nearest thing inside it), `box-over-border` (a box that sticks out of the tier
+or VPC it stands in, or has a side on its border) and `label-too-close` (the name of a box or of an edge less
+than 12 px from an icon, the name of a box less than 10 px from the border of a box
+inside it, or any label less than 6 px from another icon or a border).
 
     page            title at (40, 30) and the rule at 160 as `title()` draws
                     them; the outermost box 30 px under the rule; the canvas
@@ -177,7 +180,10 @@ the workload reaches over VPC endpoints goes.
                     above it)
     VPC             30 px outside the tiers on the right and under them, 60 px
                     above; on the left 70 px, for the label of the internet
-                    gateway, which is centred on the left border
+                    gateway, which is centred on the left border. An internet
+                    gateway on the RIGHT border (an egress VPC) needs the same
+                    70 px there; its name stands on two lines either way:
+                    "internet<div>gateway</div>"
     Region / Cloud  Region 50 px above the VPC, 30 below; Cloud 50 above the
                     Region, 30 below, and 30 px under the rule `title()`
                     returns. On the left the Region border stands 40 px past
@@ -771,6 +777,9 @@ service never sits inside a Region box: `lint.py` reports `global-in-region`
 one (WAF is left out - a web ACL can be regional). ACM goes with what uses the
 certificate: beside CloudFront outside the Region, or, for a load balancer's
 certificate, which is regional, in the Region's top band above the VPC.
+What is attached to CloudFront - WAF, the certificate, a CloudFront Function -
+stands in one row under or over it, each with its own icon, and all of them
+share ONE of its faces: lines without arrowheads that meet at the same point.
 
 **What the request does not place on AWS sits OUTSIDE the AWS Cloud box.** An
 in-house or existing business API, an on-premises system, a database in the
@@ -1099,6 +1108,9 @@ icon.
   lint reports `edge-overlap` for two unrelated edges on one line and
   `edge-parallel-close` for two under 8 px apart (W) or under 20 px apart over
   a long run (I: fine for the fan out of one face, a reason to look otherwise).
+- A waypoint next to an end lies exactly on the line through that end: take its x or
+  y from the icon (`x + 24`, `y + 24`), not from a number of its own. A few pixels
+  off, and the edge makes a step with its arrowhead sideways on the icon (`edge-jog`).
 - An icon ON a border (an internet gateway, whose centre is on the VPC border: lint
   `gateway-off-border`) is drawn after the box: the builder then puts the page colour behind its label, and behind
   a round line-art glyph, so the border stops at the icon instead of running

@@ -370,6 +370,17 @@ def test_build_prints_back_the_generators_hand_over_block(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "HAND-OVER NOTES" in out and "    aws_ecs_service x6: shop-a, shop-b" in out
     assert "not drawn - \\u76e3\\u8996 x3" in out and "another comment" not in out and out.isascii()
+    # the same lines inside the docstring, with or without a #: L2 tfstate-large-other-shape wrote them there
+    gen.write_text('"""doc\n\nHAND-OVER: aws_sqs_queue x2: jobs, mails\n# aws_s3_bucket x2: a, b\nnot drawn - alarms x3\n"""\n'
+                   'x = 1\n# another comment\n', encoding="utf-8")
+    build.hand_over_notes(gen)
+    out = capsys.readouterr().out
+    assert out.splitlines()[1:] == ["    aws_sqs_queue x2: jobs, mails", "    aws_s3_bucket x2: a, b", "    not drawn - alarms x3"]
+    for quotes in ('"""', "'''"):                       # the docstring may close on the last note's line
+        gen.write_text(quotes + "doc\n\nHAND-OVER: aws_sqs_queue x2: jobs\nnot drawn - alarms x3" + quotes
+                       + "\nimport sys\n", encoding="utf-8")
+        build.hand_over_notes(gen)
+        assert capsys.readouterr().out.splitlines()[1:] == ["    aws_sqs_queue x2: jobs", "    not drawn - alarms x3"]
     plain = tmp_path / "p.py"
     plain.write_text("x = 1\n", encoding="utf-8")
     build.hand_over_notes(plain)

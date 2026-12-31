@@ -183,8 +183,8 @@ def test_every_W_can_be_asked_for_or_is_about_things_in_each_others_way():
     fit their place, and a page passed off as an AWS publication. A new W has to be put on one side or the other."""
     reported = set(re.findall(r'add\("W", "([a-z-]+)"', (SCRIPTS / "lint.py").read_text(encoding="utf-8")))
     not_askable = {"structure", "aws-publication", "overlap", "edge-crosses-label", "edge-crosses-icon",
-                   "edge-through-label-face", "edge-overlap", "edge-parallel-close", "badge-near-edge",
-                   "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page",
+                   "edge-through-label-face", "edge-overlap", "edge-jog", "edge-parallel-close", "badge-near-edge",
+                   "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page", "label-too-close",
                    "text-overflow", "panel-intrusion"}
     assert not lintmod.ASKABLE & not_askable
     assert reported - lintmod.ASKABLE <= not_askable, reported - lintmod.ASKABLE - not_askable
@@ -935,6 +935,141 @@ def test_a_container_grid_places_the_database_inside_the_tier():
     assert g.down("web", x, 900) == [(g.cx("web"), 900), (x, 900)]
 
 
+def test_lint_finds_a_label_that_nearly_touches_an_icon_or_a_border(tmp_path):
+    def found(name, icon_y, h=240, x=276, beside=None):
+        d = Diagram(width=800, height=500)
+        d.stage("grp", "VPC エンドポイント経由", 200, 100, 200, h)
+        d.service("s3", "s3", "Amazon S3", x, icon_y, C.STORAGE)
+        if beside:                                                      # under the label, the icon's own
+            d.service("ecr", "ecr", "Amazon ECR", x, beside, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-too-close")]
+    assert not found("as-in-layout-md", 180)
+    top = found("under-the-name", 130)
+    assert len(top) == 1 and re.match(r"the label of grp is \d+ px from the icon of s3 \(want 12\)", top[0])
+    bottom = found("on-the-bottom-border", 180, h=152)
+    assert len(bottom) == 1 and re.match(r"the label of s3 is \d px from the border of grp \(want 6\)", bottom[0])
+    # an icon's own label may stand 6 px from the next icon: version 1 drew the internet gateway and the ALB like that
+    label_end = 180 + 48 + 2 + 20
+    assert not found("next-icon", 180, beside=label_end + 9)
+    assert len(found("next-icon-too-close", 180, beside=label_end + 2)) == 1
+
+
+def test_lint_finds_a_box_that_starts_under_the_name_of_the_box_around_it(tmp_path):
+    def found(name, top):
+        d = Diagram(width=900, height=560)
+        d.subnet("sn", 100, 60, 600, 440, "app", az="1a, 1c")
+        d.frame("cluster", "Amazon ECS<div>cluster</div>", 140, 60 + top, 400, 300, C.COMPUTE, gricon="ecs")
+        d.icon("task", "ecs_task", "Task", 316, 260, C.COMPUTE, az="1a, 1c")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-too-close")]
+    assert not found("as-in-layout-md", 50)
+    near = found("too-high", 30)
+    assert len(near) == 1 and re.match(r"the label of sn is \d px from the border of cluster \(want 10\)", near[0])
+
+
+def test_lint_finds_a_waypoint_that_misses_the_axis_of_its_end(tmp_path):
+    """L2 tfstate-serverless-single: the lane came in 8 px beside the face centre, the arrowhead lay sideways."""
+    def found(name, x, y=500):
+        d = Diagram(width=900, height=700)
+        d.service("fn", "lambda", "AWS Lambda", 600, 476, C.COMPUTE)
+        d.service("db", "dynamodb", "Amazon DynamoDB", 200, 200, C.DATABASE, label_pos="right")
+        d.edge("e", "fn", "db", (0, 0.5), (0.5, 1), points=[(x, y)])
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "edge-jog")]
+    assert not found("on-the-axis", 224)
+    at_head = found("beside-the-head", 232)
+    assert len(at_head) == 1 and "e enters db with a step of 8 px" in at_head[0]
+    at_tail = found("beside-the-tail", 224, y=506)
+    assert len(at_tail) == 1 and "e leaves fn with a step of 6 px" in at_tail[0]
+    assert not found("a-turn-of-its-own", 260)
+
+
+def test_lint_wants_the_plain_elasticache_icon_when_there_is_one_engine(tmp_path):
+    def found(name, *stencils):
+        d = Diagram(width=900, height=400)
+        for i, n in enumerate(stencils):
+            (d.service if n == "elasticache" else d.icon)("c%d" % i, n, "Amazon ElastiCache<div><i>Valkey</i></div>",
+                                                          100 + 200 * i, 150, C.DATABASE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return _findings(out, "W", "engine-icon")
+    assert not found("plain", "elasticache")
+    assert not found("told-apart", "elasticache_for_valkey", "elasticache_for_redis")
+    assert len(found("one-engine", "elasticache_for_valkey")) == 1
+    assert len(found("one-engine-twice", "elasticache_for_valkey", "elasticache_for_valkey")) == 1
+    # "MySQL" or "Amazon Aurora" written into the icon is no icon, however many engines there are
+    assert len(found("wordmark", "rds_mysql_instance")) == 1
+    assert len(found("wordmarks", "rds_mysql_instance", "aurora_instance")) == 2
+    assert not found("rds-roles", "db_instance", "db_instance_standby")
+
+
+def test_lint_finds_an_edge_from_outside_the_vpc_to_the_box_of_its_endpoints(tmp_path):
+    def found(name, tgt, label="VPC エンドポイント経由", x=1000):
+        d = Diagram(width=1300, height=600)
+        d.group("vpc", "VPC", 40, 40, 500, 500, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 100, 120, 380, 300, "app", az="1a, 1c")
+        d.service("ec2", "ec2", "Amazon EC2", 266, 230, C.COMPUTE, az="1a, 1c")
+        d.stage("grp", label, 640, 150, 220, 210)
+        d.service("ddb", "dynamodb", "Amazon DynamoDB", 726, 230, C.DATABASE)
+        d.service("fn", "lambda", "AWS Lambda", x, 230, C.COMPUTE)
+        d.edge("in", "ec2", "grp", (1, 0.5), (0, 0.5))
+        d.edge("out", "fn", tgt, (0, 0.5), (1, 0.5))
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "endpoint-from-outside")]
+    to_box = found("to-the-box", "grp")
+    assert len(to_box) == 1 and "out joins grp, the box of VPC endpoints, to fn" in to_box[0]
+    assert not found("to-the-icon", "ddb")
+    assert not found("another-box", "grp", label="リージョナルサービス")
+
+
+def test_lint_finds_the_line_art_of_a_part_under_the_name_of_the_product(tmp_path):
+    def found(name, stencil, label):
+        d = Diagram(width=600, height=400)
+        d.icon("x", stencil, label, 200, 150, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return _findings(out, "W", "service-as-resource")
+    assert len(found("logs", "cloudwatch_logs", "Amazon CloudWatch Logs<div><i>ログ</i></div>")) == 1
+    assert len(found("canary", "cloudwatch_synthetics", "Amazon CloudWatch Synthetics")) == 1
+    assert not found("a-queue", "queue", "orders-dlq")                      # a part, named as the part
+    assert not found("no-square", "eventbridge_scheduler", "Amazon EventBridge Scheduler")
+
+
+def test_lint_finds_a_node_without_a_pod(tmp_path):
+    def found(name, pod):
+        d = Diagram(width=900, height=600)
+        d.subnet("sn", 100, 60, 600, 460, "app", az="1a, 1c")
+        d.frame("cluster", "Amazon EKS<div>cluster</div>", 140, 120, 400, 340, C.COMPUTE, gricon="eks")
+        d.group("node", "Managed node<div>Amazon EC2</div>", 180, 190, 300, 200, C.COMPUTE,
+                gricon="group_ec2_instance_contents", az="1a, 1c")
+        if pod:
+            d.icon("pod", "container_1", "Pod", 306, 270, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "container-levels")]
+    assert not found("with-a-pod", True)
+    empty = found("empty", False)
+    assert len(empty) == 1 and "the Node box node is empty" in empty[0]
+
+
+def test_lint_says_how_far_to_move_the_borders_of_tiers_that_are_too_wide(tmp_path):
+    d = Diagram(width=1400, height=700)
+    d.group("vpc", "VPC", 40, 40, 1060, 600, C.VPC, gricon="group_vpc2")
+    for i, (tier, label) in enumerate((("app", None), ("data", "Isolated subnet"))):
+        d.subnet("sn-" + tier, 100, 120 + 250 * i, 960, 220, tier, az="1a, 1c", **({"label": label} if label else {}))
+        d.service("ic-" + tier, "ec2", "Amazon EC2", 556, 200 + 250 * i, C.COMPUTE, az="1a, 1c")
+    out = tmp_path / "wide.drawio"
+    d.save(out)
+    hits = [f[2] for f in _findings(out, "W", "loose-box") if "every subnet tier" in f[2]]
+    assert len(hits) == 2 and all(h.startswith("sn-app, sn-data:") for h in hits)      # "Isolated subnet" is a tier too
+    assert all(re.search(r"border of all of them \d{3} px inwards", h) for h in hits)
+
+
 def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
     def found(name, x, w=440, gricon="aurora"):
         d = Diagram(width=1200, height=560)
@@ -950,6 +1085,42 @@ def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
     over = found("over", 146)                                           # 6 px past the right border
     assert len(over) == 1 and "db-cluster sticks out 6 px over the border of sn-a" in over[0]
     assert not found("spans-both", 130, w=940)                          # a frame over one subnet per zone, as asked
+
+
+def test_lint_finds_a_tier_on_the_border_of_its_vpc(tmp_path):
+    def found(name, vpc_w):
+        d = Diagram(width=900, height=500)
+        d.group("vpc", "VPC", 40, 40, vpc_w, 400, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 100, 120, 600, 280, "app", az="1a, 1c")
+        d.service("fn", "lambda", "AWS Lambda", 376, 220, C.COMPUTE, az="1a, 1c")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "box-over-border")]
+    assert not found("as-in-layout-md", 690)
+    on = found("on-the-border", 660)
+    assert len(on) == 1 and "the right side of sn is on the border of vpc (0 px)" in on[0]
+    d = Diagram(width=900, height=520)                          # a callout is an annotation, no boundary
+    d.group("cloud", "AWS Cloud", 40, 40, 800, 420, C.LINE, gricon="group_aws_cloud")
+    d.callout("note", "破線はレプリケーションを表す。", 44, 340, 200)
+    out = tmp_path / "callout.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "box-over-border")
+
+
+def test_lint_says_what_to_do_about_a_name_that_crosses_a_border(tmp_path):
+    """The two lines and the 70 px are for an internet gateway; any other icon gets the general advice."""
+    def found(name, method, stencil, label, x):
+        d = Diagram(width=1000, height=520)
+        d.group("vpc", "VPC", 100, 40, 700, 440, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 160, 120, 600, 300, "public", az="1a, 1c")
+        getattr(d, method)("x", stencil, label, x, 220, C.NETWORK)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-crosses-border") if f[2].startswith("x ")]
+    gateway = found("gateway", "icon", "internet_gateway", "internet gateway", 776)
+    assert len(gateway) == 1 and "internet<div>gateway</div>" in gateway[0]
+    other = found("other", "service", "ec2", "Amazon EC2 Auto Scaling group", 170)
+    assert other and "internet" not in other[0] and "two lines with <div>" in other[0]
 
 
 def test_lint_wants_the_service_as_the_column_and_the_instance_as_the_row(tmp_path):
@@ -1228,6 +1399,18 @@ def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path
     assert (drop[0].style.get("entryX"), drop[0].style.get("entryY")) == ("0.5", "0")
     assert by_id[drop[0].src].style.get("labelPosition") == "right"
     assert "<Array" not in drawio.read_text(encoding="utf-8").split('id="%s"' % drop[0].id)[1].split("</mxCell>")[0]
+
+
+def test_asked_takes_an_icon_per_zone_only_from_words_about_the_drawing():
+    """L2 revise-existing: 「各 AZ のアプリ用サブネットに追加」 was declared as a wish for two icons."""
+    for words in ("各 AZ のアプリ用サブネットに ElastiCache (Valkey) を追加", "AZ ごとに置く", "one in each AZ",
+                  "リーダー 2 台を、AZ ごとに 1 台ずつ", "各 AZ に分けて配置する", "AZ ごとに並べる",
+                  "one NAT gateway per AZ, separately", "リーダーを各 AZ に追加して、結果を表示したい"):
+        with pytest.raises(ValueError, match="not how it is drawn"):
+            Diagram(width=600, height=400).asked("zone-twins", words)
+    for words in ("NAT gateway を AZ ごとに描いて", "2 つ描いて", "アイコンは AZ ごとに", "AZ ごとに分けて表示して",
+                  "draw one icon per AZ", "show both NAT gateways"):
+        Diagram(width=600, height=400).asked("zone-twins", words)
 
 
 def test_lint_leaves_twin_icons_outside_a_vpc_to_the_reader(tmp_path):
