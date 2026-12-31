@@ -177,16 +177,16 @@ def hand_over_notes(generator: Path) -> None:
     except OSError:
         return
     block: list[str] = []
-    inside = False
+    inside = comment = False
     for line in lines:
         text = line.strip()
-        if text.startswith("# HAND-OVER:"):
-            inside = True
-            text = "# " + text[len("# HAND-OVER:"):].strip()
-        elif inside and not text.startswith("#"):
+        if re.match(r"#?\s*HAND-OVER:", text):         # a comment block, or the same lines in the docstring
+            inside, comment = True, text.startswith("#")
+            text = text.split("HAND-OVER:", 1)[1]
+        elif inside and (not text.startswith("#") if comment else not text or text.startswith(('"""', "'''"))):
             break
         if inside and text.lstrip("# ").strip():
-            block.append("    " + text.lstrip("#").strip())
+            block.append("    " + text.lstrip("#").strip().removesuffix('"""'))
     if block:
         print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block. The hand-over is YOUR FINAL ANSWER, the text the "
               "user reads; nobody writes another one after it. COPY every line below into that answer, all the names in it "
