@@ -370,7 +370,7 @@ class Diagram:
         if not str(words).strip():
             raise ValueError("asked(%r): quote the words of the request that ask for it" % check)
         if check == "zone-twins" and not lint.HOW_DRAWN.search(str(words)):
-            raise ValueError("asked('zone-twins'): %r says where it runs, not how it is drawn: draw ONE icon with both "
+            raise ValueError("asked('zone-twins'): %r says where or how many run, not how it is drawn: draw ONE icon with its "
                              "zones (az=\"1a, 1c\") - (2AZ) says it is in each of them. Only words about the drawing "
                              "(「AZ ごとに描いて」, 「アイコンを 2 つ」) ask for an icon per zone; if the request has them, "
                              "quote those" % str(words))

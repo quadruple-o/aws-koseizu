@@ -1296,11 +1296,12 @@ def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path
 
 def test_asked_takes_an_icon_per_zone_only_from_words_about_the_drawing():
     """L2 revise-existing: 「各 AZ のアプリ用サブネットに追加」 was declared as a wish for two icons."""
-    for words in ("各 AZ のアプリ用サブネットに ElastiCache (Valkey) を追加", "AZ ごとに置く", "one in each AZ"):
-        with pytest.raises(ValueError, match="where it runs"):
+    for words in ("各 AZ のアプリ用サブネットに ElastiCache (Valkey) を追加", "AZ ごとに置く", "one in each AZ",
+                  "リーダー 2 台を、AZ ごとに 1 台ずつ"):
+        with pytest.raises(ValueError, match="not how it is drawn"):
             Diagram(width=600, height=400).asked("zone-twins", words)
     for words in ("NAT gateway を AZ ごとに描いて", "2 つ描いて", "アイコンは AZ ごとに", "AZ ごとに分けてください",
-                  "ALB を２つ", "draw one icon per AZ", "show both NAT gateways"):
+                  "draw one icon per AZ", "show both NAT gateways"):
         Diagram(width=600, height=400).asked("zone-twins", words)
 
 

@@ -214,8 +214,9 @@ ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame"
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
            "zone-twins"}
 BORDER_TOL = 6                              # px an internet gateway's centre may be off the VPC border
-# asked("zone-twins", words): the words speak of the drawing, not of where a thing runs (「各 AZ に追加」)
-HOW_DRAWN = re.compile(r"描|書[いかき]|図示|表示|見せ|見え|アイコン|分け|並べ|別々|別に|ずつ|[2-9２-９二三四両]\s*(?:つ|個|台)|"
+# asked("zone-twins", words): the words speak of the drawing, not of where or how many run (「各 AZ に追加」,
+# 「AZ ごとに 1 台ずつ」)
+HOW_DRAWN = re.compile(r"描|書[いかき]|図示|表示|見せ|見え|アイコン|分け|並べ|別々|別に|"
                        r"\b(?:draw|drawn|icons?|show|shown|separate(?:ly)?|split|depict)", re.I)
 ASKED_FOR = "asked for by the user: "       # how a finding starts that asked() turned from W into I
 # "1a", "ap-northeast-1a", or a number of zones ("2AZ").

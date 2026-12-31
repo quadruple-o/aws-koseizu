@@ -77,8 +77,9 @@ user's own words; the W becomes an I and the build is clean:
     one icon per zone         an icon each, its own zone in its label;
                               asked("zone-twins", ..). For words about how it is
                               DRAWN (「NAT gateway を AZ ごとに描いて」, 「2 つ描いて」,
-                              「アイコンは AZ ごとに」). 「各 AZ に追加」 and
-                              「AZ ごとに置く」 say where it runs: one icon, (2AZ)
+                              「アイコンは AZ ごとに」). 「各 AZ に追加」,
+                              「AZ ごとに置く」 and 「1 台ずつ」 say where and how
+                              many run: one icon, (2AZ)
     no zones in the labels    no az= anywhere, and the private tiers with
                               label="Private subnet"; asked("zone-missing", ..)
     nodes, Pods, tasks,       "ECS and EKS in detail": no W, so no asked()
