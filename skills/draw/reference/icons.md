@@ -46,7 +46,8 @@ draws the service's own square — `service("cloudwatch_2", "Amazon CloudWatch
 Logs")`, `service("sqs")`, `service("ecs")` — with the full product name as
 the label and the role in the italic sub-label. The giveaway in a render is a
 column of filled squares with one line-art glyph in it; lint reports it as W
-`service-as-resource`, and the checklist has it as item 22.
+`service-as-resource` (a task on its own as `container-levels`), and the checklist has
+it as item 22.
 
 `lint.py` checks both traps. `stencil-superseded` (W) names the current glyph
 for the older artwork the registry keeps: `quicksight` -> `quick_suite`,

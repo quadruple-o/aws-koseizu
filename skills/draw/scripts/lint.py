@@ -25,7 +25,7 @@ and reports, per file:
                          product ("Amazon CloudWatch Logs"): service("cloudwatch_2"), "sqs", "sns", "lambda"
   W  engine-icon         the glyph of one ElastiCache engine (elasticache_for_valkey ...) in a diagram that has
                          no other engine: service("elasticache") with the engine in the italic sub-label. Or a
-                         wordmark as an icon (rds_mysql_instance, aurora_instance ...): service("rds")
+                         wordmark as an icon (rds_mysql_instance, aurora_instance ...): service("rds"), service("aurora")
   W  aws-publication     a text claims the page is an AWS publication: the "AWS Reference Architecture"
                          wordmark, the review line, Amazon's copyright notice. Stays out even when the
                          request asks for it (reference/style.md -> "Branding")
@@ -206,7 +206,8 @@ MIN_ENDPOINT_FAN = 3
 # nodes live in.
 SUBNET_LABEL = re.compile(r"(?i)\b(public|private|isolated)\s+subnet\b")
 ENDPOINT_BOX = re.compile(r"(?i)VPC\s*(エンドポイント|endpoint)")     # the stage box of the services reached over VPC endpoints
-SQUARE_OF = {"cloudwatch_logs": "cloudwatch_2", "queue": "sqs", "topic": "sns", "lambda_function": "lambda"}
+SQUARE_OF = {"cloudwatch_logs": "cloudwatch_2", "queue": "sqs", "topic": "sns", "lambda_function": "lambda",
+             "cloudwatch_synthetics": "cloudwatch_2"}
 WORDMARK = re.compile(r"(rds|aurora)_(\w+_)?instance(_alt)?")     # "MySQL", "Amazon Aurora" written into the icon
 CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 LB_SHAPES = {"elastic_load_balancing", "application_load_balancer", "network_load_balancer",
@@ -228,8 +229,8 @@ ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame"
 BORDER_TOL = 6                              # px an internet gateway's centre may be off the VPC border
 # asked("zone-twins", words): the words speak of the drawing, not of where or how many run (「各 AZ に追加」,
 # 「AZ ごとに 1 台ずつ」)
-HOW_DRAWN = re.compile(r"描|書[いかき]|図示|表示|見せ|見え|アイコン|分け|並べ|別々|別に|"
-                       r"\b(?:draw|drawn|icons?|show|shown|separate(?:ly)?|split|depict)", re.I)
+HOW_DRAWN = re.compile(r"描|書[いかき]|図示|アイコン|(?:分けて|並べて|別々に)(?:表示|見せ)|"
+                       r"\b(?:draw|drawn|icons?|depict(?:ed)?|show\s+(?:both|each|one|two|three))\b", re.I)
 ASKED_FOR = "asked for by the user: "       # how a finding starts that asked() turned from W into I
 # "1a", "ap-northeast-1a", or a number of zones ("2AZ").
 # The borders name ASCII letters: \b and \w count a Japanese character as part of the word, and "1aのみ" is a zone.
@@ -564,8 +565,8 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         first = (html_lines(cells[cid]["value"]) or [""])[0]
         if n in SQUARE_OF and re.match(r"(Amazon|AWS)\s", first):
             add("W", "service-as-resource", "%s: %s is the line art of a part of the service, and the label names the product: "
-                "d.service(\"%s\", %r) - the filled square (reference/icons.md -> \"Service icon or resource icon\")"
-                % (cid, n, SQUARE_OF[n], first))
+                "d.service(\"%s\", ..) with the same label - the filled square (reference/icons.md -> \"Service icon or "
+                "resource icon\")" % (cid, n, SQUARE_OF[n]))
     engines = {}
     for cid in order:
         for key in ("shape", "resIcon"):
@@ -698,7 +699,7 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
 
     # Two nested borders on top of each other: the subnet whose right side is the VPC's right side.
     for cid in groups:
-        if cid in az_ids or is_multi_az(cells[cid]):
+        if cid in az_ids or is_multi_az(cells[cid]) or cells[cid]["style"].get("rounded") == "1":
             continue
         x0, y0, x1, y1 = cells[cid]["box"]
         for out in groups:
@@ -1510,9 +1511,12 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
                            "the line runs through the label: draw the icon AFTER an unfilled box and the "
                            "builder masks it"))
                 else:
+                    st = cells.get(lb.owner, {}).get("style", {})
                     room = "" if cells.get(lb.owner, {}).get("kind") != "icon" else (
                         ": break the name into two lines (internet<div>gateway</div>), or widen the space between the icon "
-                        "and that border - 70 px on the side of the VPC where the internet gateway stands")
+                        "and that border - 70 px on the side of the VPC where the internet gateway stands"
+                        if "internet_gateway" in str(st.get("shape", "")) + str(st.get("resIcon", "")) else
+                        ": break the name into two lines with <div>, or move the icon away from that border")
                     add("W", "label-crosses-border", "%s %s crosses the border of %s%s" % (lb.owner, lb.desc, gid, room))
     # A box begins with its corner icon (the padlock of a subnet): the border of another box does not run through it.
     for g in group_box.values():

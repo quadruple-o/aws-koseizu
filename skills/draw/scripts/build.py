@@ -185,11 +185,15 @@ def hand_over_notes(generator: Path) -> None:
             text = text.split("HAND-OVER:", 1)[1]
         elif inside and (not text.startswith("#") if comment else not text or text.startswith(('"""', "'''"))):
             break
+        closing = inside and not comment and text.rstrip().endswith(('"""', "'''"))
+        text = text.rstrip()[:-3] if closing else text
         if inside and text.lstrip("# ").strip():
-            block.append("    " + text.lstrip("#").strip().removesuffix('"""'))
+            block.append("    " + text.lstrip("#").strip())
+        if closing:
+            break
     if block:
-        print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block. The hand-over is YOUR FINAL ANSWER, the text the "
-              "user reads; nobody writes another one after it. COPY every line below into that answer, all the names in it "
+        print("HAND-OVER NOTES from the generator's '# HAND-OVER:' block. The hand-over is YOUR FINAL ANSWER: whoever "
+              "called you sees that text and nothing else. COPY every line below into that answer, all the names in it "
               "(names unchanged, the rest in the language of the request); \"the names are in the generator\" is not enough:")
         for b in block:
             print(b.encode("ascii", "backslashreplace").decode("ascii"))

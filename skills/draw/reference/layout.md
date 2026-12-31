@@ -114,7 +114,8 @@ to fit a slide or a README, and they say nothing. `lint.py` reports
 `loose-box` (a border more than 60 px — the top border 100 px — from the
 nearest thing inside it), `box-over-border` (a box that sticks out of the tier
 or VPC it stands in, or has a side on its border) and `label-too-close` (the name of a box or of an edge less
-than 12 px from an icon, or any label less than 6 px from another icon or a border).
+than 12 px from an icon, the name of a box less than 10 px from the border of a box
+inside it, or any label less than 6 px from another icon or a border).
 
     page            title at (40, 30) and the rule at 160 as `title()` draws
                     them; the outermost box 30 px under the rule; the canvas

@@ -997,8 +997,7 @@ def report(inv: Inventory, several: bool) -> list[str]:
         out.append("== For the hand-over (an overview hides these. Copy the lines below into the generator NOW, as a comment "
                    "block whose first line starts '# HAND-OVER:' - build.py prints the block back after every clean build - "
                    "and put every one of them into the hand-over)")
-        out.append("read from the configuration, no record of real traffic: say it as a line of its own (the sentence is in "
-                   "reference/existing.md, \"What the hand-over adds\")")
+        out.append("This diagram was read from the configuration; it is no record of real traffic.")
         for name, ns in members.items():
             if len(ns) > 1:
                 out.append("%s: %s" % (name.replace("GROUP ", ""), ", ".join(n.label() or n.name for n in ns)))

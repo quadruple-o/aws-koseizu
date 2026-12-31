@@ -376,6 +376,11 @@ def test_build_prints_back_the_generators_hand_over_block(tmp_path, capsys):
     build.hand_over_notes(gen)
     out = capsys.readouterr().out
     assert out.splitlines()[1:] == ["    aws_sqs_queue x2: jobs, mails", "    aws_s3_bucket x2: a, b", "    not drawn - alarms x3"]
+    for quotes in ('"""', "'''"):                       # the docstring may close on the last note's line
+        gen.write_text(quotes + "doc\n\nHAND-OVER: aws_sqs_queue x2: jobs\nnot drawn - alarms x3" + quotes
+                       + "\nimport sys\n", encoding="utf-8")
+        build.hand_over_notes(gen)
+        assert capsys.readouterr().out.splitlines()[1:] == ["    aws_sqs_queue x2: jobs", "    not drawn - alarms x3"]
     plain = tmp_path / "p.py"
     plain.write_text("x = 1\n", encoding="utf-8")
     build.hand_over_notes(plain)

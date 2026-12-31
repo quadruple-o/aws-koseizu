@@ -1035,6 +1035,7 @@ def test_lint_finds_the_line_art_of_a_part_under_the_name_of_the_product(tmp_pat
         d.save(out)
         return _findings(out, "W", "service-as-resource")
     assert len(found("logs", "cloudwatch_logs", "Amazon CloudWatch Logs<div><i>ログ</i></div>")) == 1
+    assert len(found("canary", "cloudwatch_synthetics", "Amazon CloudWatch Synthetics")) == 1
     assert not found("a-queue", "queue", "orders-dlq")                      # a part, named as the part
     assert not found("no-square", "eventbridge_scheduler", "Amazon EventBridge Scheduler")
 
@@ -1098,6 +1099,28 @@ def test_lint_finds_a_tier_on_the_border_of_its_vpc(tmp_path):
     assert not found("as-in-layout-md", 690)
     on = found("on-the-border", 660)
     assert len(on) == 1 and "the right side of sn is on the border of vpc (0 px)" in on[0]
+    d = Diagram(width=900, height=520)                          # a callout is an annotation, no boundary
+    d.group("cloud", "AWS Cloud", 40, 40, 800, 420, C.LINE, gricon="group_aws_cloud")
+    d.callout("note", "破線はレプリケーションを表す。", 44, 340, 200)
+    out = tmp_path / "callout.drawio"
+    d.save(out)
+    assert not _findings(out, "W", "box-over-border")
+
+
+def test_lint_says_what_to_do_about_a_name_that_crosses_a_border(tmp_path):
+    """The two lines and the 70 px are for an internet gateway; any other icon gets the general advice."""
+    def found(name, method, stencil, label, x):
+        d = Diagram(width=1000, height=520)
+        d.group("vpc", "VPC", 100, 40, 700, 440, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 160, 120, 600, 300, "public", az="1a, 1c")
+        getattr(d, method)("x", stencil, label, x, 220, C.NETWORK)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-crosses-border") if f[2].startswith("x ")]
+    gateway = found("gateway", "icon", "internet_gateway", "internet gateway", 776)
+    assert len(gateway) == 1 and "internet<div>gateway</div>" in gateway[0]
+    other = found("other", "service", "ec2", "Amazon EC2 Auto Scaling group", 170)
+    assert other and "internet" not in other[0] and "two lines with <div>" in other[0]
 
 
 def test_lint_wants_the_service_as_the_column_and_the_instance_as_the_row(tmp_path):
@@ -1381,10 +1404,11 @@ def test_multi_az_example_draws_one_group_one_arrow_and_a_straight_drop(tmp_path
 def test_asked_takes_an_icon_per_zone_only_from_words_about_the_drawing():
     """L2 revise-existing: 「各 AZ のアプリ用サブネットに追加」 was declared as a wish for two icons."""
     for words in ("各 AZ のアプリ用サブネットに ElastiCache (Valkey) を追加", "AZ ごとに置く", "one in each AZ",
-                  "リーダー 2 台を、AZ ごとに 1 台ずつ"):
+                  "リーダー 2 台を、AZ ごとに 1 台ずつ", "各 AZ に分けて配置する", "AZ ごとに並べる",
+                  "one NAT gateway per AZ, separately", "リーダーを各 AZ に追加して、結果を表示したい"):
         with pytest.raises(ValueError, match="not how it is drawn"):
             Diagram(width=600, height=400).asked("zone-twins", words)
-    for words in ("NAT gateway を AZ ごとに描いて", "2 つ描いて", "アイコンは AZ ごとに", "AZ ごとに分けてください",
+    for words in ("NAT gateway を AZ ごとに描いて", "2 つ描いて", "アイコンは AZ ごとに", "AZ ごとに分けて表示して",
                   "draw one icon per AZ", "show both NAT gateways"):
         Diagram(width=600, height=400).asked("zone-twins", words)
 
