@@ -21,6 +21,8 @@ and reports, per file:
   W  resource-as-service a stencil that exists only as a resource (line-art) icon - cloudfront_functions,
                          lambda_function, queue ... - drawn with service(), the filled square AWS never
                          ships for it: use icon()
+  W  service-as-resource the line art of a part (cloudwatch_logs, queue, topic, lambda_function) under the name of the
+                         product ("Amazon CloudWatch Logs"): service("cloudwatch_2"), "sqs", "sns", "lambda"
   W  engine-icon         the glyph of one ElastiCache engine (elasticache_for_valkey ...) in a diagram that has
                          no other engine: service("elasticache") with the engine in the italic sub-label. Or a
                          wordmark as an icon (rds_mysql_instance, aurora_instance ...): service("rds")
@@ -204,6 +206,7 @@ MIN_ENDPOINT_FAN = 3
 # nodes live in.
 SUBNET_LABEL = re.compile(r"(?i)\b(public|private|isolated)\s+subnet\b")
 ENDPOINT_BOX = re.compile(r"(?i)VPC\s*(エンドポイント|endpoint)")     # the stage box of the services reached over VPC endpoints
+SQUARE_OF = {"cloudwatch_logs": "cloudwatch_2", "queue": "sqs", "topic": "sns", "lambda_function": "lambda"}
 WORDMARK = re.compile(r"(rds|aurora)_(\w+_)?instance(_alt)?")     # "MySQL", "Amazon Aurora" written into the icon
 CIDR = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}\s*/\s*\d{1,2}")
 LB_SHAPES = {"elastic_load_balancing", "application_load_balancer", "network_load_balancer",
@@ -218,6 +221,7 @@ from awsdiagram import GRICON_SIZE, MULTI_AZ_DASH  # noqa: E402  the corner icon
 ASKABLE = {"account-id", "agentcore-in-tile", "arrowhead-off-centre", "az-frame", "badge-without-step", "branding",
            "container-levels", "endpoint-fan-out", "endpoint-from-outside", "engine-icon", "frame-restates-icon", "gateway-off-border", "global-in-region",
            "lb-outside-subnet", "loose-box", "multi-az-many-icons", "onprem-in-cloud", "page-margin", "resource-as-service",
+           "service-as-resource",
            "small-font", "stage-form", "stencil-superseded", "step-without-badge", "store-without-client",
            "subnet-cidr", "subnet-per-az", "subnet-tier", "subnet-unfilled", "tier-detour", "zone-missing",
            "zone-twins"}
@@ -555,6 +559,13 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
             add("W", "resource-as-service", "%s: %s is a resource icon (line art) drawn as a service tile, a "
                 "form AWS never ships; draw it with d.icon(), or - if you mean the whole SERVICE - with the "
                 "service's own stencil (reference/icons.md -> \"Service icon or resource icon\")" % (cid, n))
+    for cid in order:
+        n = str(cells[cid]["style"].get("shape", ""))[len("mxgraph.aws4."):]
+        first = (html_lines(cells[cid]["value"]) or [""])[0]
+        if n in SQUARE_OF and re.match(r"(Amazon|AWS)\s", first):
+            add("W", "service-as-resource", "%s: %s is the line art of a part of the service, and the label names the product: "
+                "d.service(\"%s\", %r) - the filled square (reference/icons.md -> \"Service icon or resource icon\")"
+                % (cid, n, SQUARE_OF[n], first))
     engines = {}
     for cid in order:
         for key in ("shape", "resIcon"):
@@ -912,6 +923,9 @@ def lint(path: Path, _bounds: list | None = None) -> list[tuple[str, str, str]]:
         if gric_of(cells[f]) == "ecs" and "ecs_service" not in names:
             add("W", "container-levels", "%s: an ECS cluster holds its services; put a frame (gricon "
                 "\"ecs_service\") with the task icon in it" % f)
+        if gric_of(cells[f]) == "eks" and nodes and "container_1" not in names:
+            add("W", "container-levels", "%s: the Node box %s is empty; the Pods run on it: put the Pod icon "
+                "(icon(\"container_1\")) in it" % (f, nodes[0]))
         if (gric_of(cells[f]) == "eks" and not names & {"group_ec2_instance_contents", "ec2", "instance2"}
                 and "fargate" not in " ".join(label_of(x) for x in held + [f]).lower()):
             add("W", "container-levels", "%s: an EKS cluster holds Nodes and the Pods run on them; put a Node box "

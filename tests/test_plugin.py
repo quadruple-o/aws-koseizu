@@ -1027,6 +1027,35 @@ def test_lint_finds_an_edge_from_outside_the_vpc_to_the_box_of_its_endpoints(tmp
     assert not found("another-box", "grp", label="リージョナルサービス")
 
 
+def test_lint_finds_the_line_art_of_a_part_under_the_name_of_the_product(tmp_path):
+    def found(name, stencil, label):
+        d = Diagram(width=600, height=400)
+        d.icon("x", stencil, label, 200, 150, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return _findings(out, "W", "service-as-resource")
+    assert len(found("logs", "cloudwatch_logs", "Amazon CloudWatch Logs<div><i>ログ</i></div>")) == 1
+    assert not found("a-queue", "queue", "orders-dlq")                      # a part, named as the part
+    assert not found("no-square", "eventbridge_scheduler", "Amazon EventBridge Scheduler")
+
+
+def test_lint_finds_a_node_without_a_pod(tmp_path):
+    def found(name, pod):
+        d = Diagram(width=900, height=600)
+        d.subnet("sn", 100, 60, 600, 460, "app", az="1a, 1c")
+        d.frame("cluster", "Amazon EKS<div>cluster</div>", 140, 120, 400, 340, C.COMPUTE, gricon="eks")
+        d.group("node", "Managed node<div>Amazon EC2</div>", 180, 190, 300, 200, C.COMPUTE,
+                gricon="group_ec2_instance_contents", az="1a, 1c")
+        if pod:
+            d.icon("pod", "container_1", "Pod", 306, 270, C.COMPUTE)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "container-levels")]
+    assert not found("with-a-pod", True)
+    empty = found("empty", False)
+    assert len(empty) == 1 and "the Node box node is empty" in empty[0]
+
+
 def test_lint_says_how_far_to_move_the_borders_of_tiers_that_are_too_wide(tmp_path):
     d = Diagram(width=1400, height=700)
     d.group("vpc", "VPC", 40, 40, 1060, 600, C.VPC, gricon="group_vpc2")

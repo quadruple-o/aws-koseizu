@@ -3,7 +3,7 @@
 ```
 
 ```release-note:enhancement
-lint に検査 `label-too-close` を足しました。ほかのアイコンや枠線にほとんど触れているラベルを報告します。`box-over-border` は、外側の枠線と重なっている箱も報告します。検査 `edge-jog` は、端の手前で折れ点が数 px ずれ、矢じりが横を向く線を報告します。検査 `engine-icon` は、エンジンが 1 つだけの図で ElastiCache のエンジン別アイコンを使ったときに報告します。検査 `endpoint-from-outside` は、VPC の外のものから VPC エンドポイントの枠へ引いた線を報告します。`asked("zone-twins", …)` は、描き方を述べた言葉だけを受け付けます（「各 AZ に追加」は 1 アイコンで `(2AZ)`）。
+lint に検査 `label-too-close` を足しました。ほかのアイコンや枠線にほとんど触れているラベルを報告します。`box-over-border` は、外側の枠線と重なっている箱も報告します。検査 `edge-jog` は、端の手前で折れ点が数 px ずれ、矢じりが横を向く線を報告します。検査 `engine-icon` は、エンジンが 1 つだけの図で ElastiCache のエンジン別アイコンを使ったときに報告します。検査 `endpoint-from-outside` は、VPC の外のものから VPC エンドポイントの枠へ引いた線を報告します。検査 `service-as-resource` は、サービス名を付けた部品の線画（CloudWatch Logs など）を報告します。`asked("zone-twins", …)` は、描き方を述べた言葉だけを受け付けます（「各 AZ に追加」は 1 アイコンで `(2AZ)`）。
 ```
 
 ```release-note:enhancement
