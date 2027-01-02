@@ -65,6 +65,8 @@ WINDOW_PAD = 240
 # What the window needs beyond the picture: --window-size includes a browser
 # frame (Windows: 98 px of the height, 30 of the width, at any scale factor).
 WINDOW_FRAME = 160
+# Chrome never makes a window narrower than about 500 px, whatever it is asked.
+WINDOW_MIN = 520
 # The most device pixels one window may have. Chrome keeps what it has drawn in
 # 512 MB, 134 million pixels; past that it leaves tiles white and says nothing.
 MAX_PIXELS = 100_000_000
@@ -335,7 +337,8 @@ def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, local: tu
     if out_of_page:
         print("WARNING: outside the page, render will be scaled down: " + ", ".join(out_of_page[:6]))
     x0, y0, x1, y1 = crop or (0, 0, w, h)
-    band = MAX_PIXELS // ((x1 - x0 + WINDOW_FRAME) * dsf * dsf) - WINDOW_FRAME      # the height of one window, in CSS px
+    wide = max(x1 - x0 + WINDOW_FRAME, WINDOW_MIN)
+    band = MAX_PIXELS // (wide * dsf * dsf) - WINDOW_FRAME          # the height of one window, in CSS px
     if band < 1:
         raise SystemExit("%d px wide at %dx is more than Chrome can draw: lower --zoom or take a narrower --crop" % (x1 - x0, dsf))
     viewer, stencils = local or (None, None)

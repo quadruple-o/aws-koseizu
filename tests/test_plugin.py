@@ -2433,18 +2433,27 @@ def test_render_draws_in_bands_what_is_too_large_for_one_window(tmp_path, monkey
     from PIL import Image, ImageChops
     assert render.MAX_PIXELS <= 0.8 * 512 * 1024 * 1024 / 4
     src, runs, real = _tiny(tmp_path), [], render.screenshot
-    monkeypatch.setattr(render, "screenshot", lambda *a: runs.append(a[2:5]) or real(*a))
+
+    def screenshot(*a):
+        png, said = real(*a)
+        runs.append(said["view"][0] * said["view"][1])      # the window Chrome made, not the one it was asked for
+        return png, said
+    monkeypatch.setattr(render, "screenshot", screenshot)
     whole = render.render(src, local=render.assets())
     assert len(runs) == 1
     monkeypatch.setattr(render, "MAX_PIXELS", 2_000_000)
     banded = render.render(src, local=render.assets())
     assert len(runs) == 1 + 4 and banded[1:] == whole[1:]
-    assert all((w + render.WINDOW_FRAME) * (h + render.WINDOW_FRAME) * dsf * dsf <= 2_000_000 for w, h, dsf in runs[1:])
+    assert max(runs[1:]) <= 2_000_000
     a, b = (Image.open(io.BytesIO(r[0])).convert("RGB") for r in (whole, banded))
     far = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 40 else 0).histogram()[255]
     assert far < 0.0005 * a.width * a.height, "%d pixels differ" % far        # antialiasing where raster tiles meet
     with pytest.raises(SystemExit, match="more than Chrome can draw"):
         render.render(src, 40, local=render.assets())
+    runs.clear()                                            # a narrow crop: Chrome makes the window wider than asked for
+    monkeypatch.setattr(render, "MAX_PIXELS", 4_000_000)
+    assert render.render(src, 4, local=render.assets(), crop=(200, 0, 240, 560))[1:3] == (160, 2240)
+    assert len(runs) == 2 and max(runs) <= 4_000_000
 
 
 @pytest.mark.skipif(not RENDER, reason="needs Chrome or Edge (AWSDIAGRAM_TEST_RENDER=1)")
