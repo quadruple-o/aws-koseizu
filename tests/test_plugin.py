@@ -2483,6 +2483,7 @@ def test_pin_viewer_names_the_file_it_could_not_fetch(monkeypatch, capsys):
     def offline(*a, **k):
         raise OSError("no network")
     monkeypatch.setattr(pv.urllib.request, "urlopen", offline)
+    monkeypatch.setattr(pv.time, "sleep", lambda s: None)
     assert pv.main([]) == 1 and pv.main(["--update"]) == 1
     said = capsys.readouterr().out.splitlines()
     assert said[0].startswith("could not fetch https://cdn.jsdelivr.net/") and said[1].startswith("Nothing written. could not fetch")
@@ -2502,48 +2503,103 @@ def test_pin_viewer_says_when_a_pin_is_stale_and_when_draw_io_moved_on(tmp_path,
 
 
 def _viewer_pr(tmp_path, monkeypatch, newest="99.1.0", waiting="[]"):
-    """tools/viewer_pr.py without network, git or gh; the commands it would run go into the list that is returned."""
+    """tools/viewer_pr.py on a small repository with an origin of its own. git is real; gh, draw.io and the browser are
+    not. Returns (the module, what gh was asked, git on the origin)."""
     sys.path.insert(0, str(ROOT / "tools"))
     import viewer_pr as vp
-    ran = []
+    work, origin, asked, real = tmp_path / "work", tmp_path / "origin.git", [], vp.run
+
+    def git(*args, at=origin):
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        r = subprocess.run(["git", *who, *args], cwd=at, capture_output=True, text=True, encoding="utf-8")
+        assert r.returncode == 0, r.stderr
+        return r.stdout.strip()
+    (work / ".changelog").mkdir(parents=True)
+    origin.mkdir()
+    git("init", "-q", "--bare", "-b", "main")
+    git("init", "-q", "-b", "main", at=work)
+    for name in ("render.py", "aws4-shapes.json", "other.txt"):
+        (work / name).write_text("before\n", encoding="utf-8")
+    git("add", "-A", at=work)
+    git("commit", "-q", "-m", "start", at=work)
+    git("remote", "add", "origin", str(origin), at=work)
+    git("push", "-q", "origin", "main", at=work)
 
     def run(*cmd):
-        ran.append(cmd)
-        return {"list": waiting, "create": "https://github.com/o/r/pull/41"}.get(cmd[2], "") if cmd[0] == "gh" else ""
-    monkeypatch.setattr(vp, "run", run)
-    monkeypatch.setattr(vp.pin_viewer, "newest", lambda: newest)
-    monkeypatch.setattr(vp.pin_viewer, "update", lambda version: ({"s3_moon": "storage"}, ["backup"]))
-    monkeypatch.setattr(vp.changelog, "DIR", tmp_path)
-    return vp, ran
+        if cmd[0] != "gh":
+            return real(*cmd)
+        asked.append(cmd)
+        if cmd[2] == "create":
+            asked.append(git("log", "-1", "--format=%B", cmd[cmd.index("--head") + 1]))      # what the event would show
+        return {"list": waiting, "create": "https://github.com/o/r/pull/41"}[cmd[2]]
+
+    def update(version):
+        for name in ("render.py", "aws4-shapes.json"):
+            (work / name).write_text(version + "\n", encoding="utf-8", newline="\n")
+        return {"s3_moon": "storage"}, ["backup"]
+    for where, name, value in ((vp, "run", run), (vp, "ROOT", work), (vp.changelog, "DIR", work / ".changelog"),
+                               (vp.pin_viewer, "RENDER_PY", work / "render.py"), (vp.pin_viewer, "update", update),
+                               (vp.pin_viewer, "REGISTRY", work / "aws4-shapes.json"), (vp.pin_viewer, "newest", lambda: newest)):
+        monkeypatch.setattr(where, name, value)
+    return vp, asked, git
 
 
 def test_viewer_pr_opens_one_pull_request_with_its_changelog_file(tmp_path, monkeypatch, capsys):
-    vp, ran = _viewer_pr(tmp_path, monkeypatch)
+    fork = '[{"url": "https://github.com/o/r/pull/7", "isCrossRepository": true}]'
+    vp, asked, git = _viewer_pr(tmp_path, monkeypatch, waiting=fork)
     moved = tmp_path / "moved.json"
-    assert vp.main(["update", str(moved)]) == 0 and not ran                    # no git, no gh: this step has no token
+    assert vp.main(["update", str(moved)]) == 0
+    assert not asked and git("branch", "--format=%(refname:short)") == "main"                # this step has no token
+    (tmp_path / "work" / "other.txt").write_text("not part of the update", encoding="utf-8")
     assert vp.main(["publish", str(moved)]) == 0 and "opened https://github.com/o/r/pull/41" in capsys.readouterr().out
-    entries = vp.changelog.parse((tmp_path / "41.txt").read_text(encoding="utf-8"), "41.txt")
-    assert [kind for kind, _ in entries] == ["feature", "enhancement"]
-    assert "s3_moon" in entries[0][1] and "99.1.0" in entries[1][1]
-    first, last = [cmd for cmd in ran if "commit" in cmd]
-    assert "[skip ci]" in first and "--amend" in last and not any("[skip ci]" in word for word in last)
-    assert [cmd[1] for cmd in ran if cmd[1] in ("push", "pr")] == ["pr", "push", "pr", "push"]    # list, branch, create, file
-    create = next(cmd for cmd in ran if cmd[:3] == ("gh", "pr", "create"))
+    _list, create, pushed_first = asked
+    assert create[create.index("--base") + 1] == "main" and "[skip ci]" in pushed_first
     text = create[create.index("--body") + 1]
     assert "Approve workflows to run" in text and "probe.py s3_moon backup" in text
+    # what is on GitHub in the end: one commit of the bot, with everything in it and without [skip ci]
+    assert git("log", "--format=%an|%B", "main..drawio-update") == "github-actions[bot]|描画に使う draw.io を 99.1.0 に上げる"
+    assert git("diff", "--name-only", "main", "drawio-update").split() == [".changelog/41.txt", "aws4-shapes.json", "render.py"]
+    assert git("show", "drawio-update:render.py") == git("show", "drawio-update:aws4-shapes.json") == "99.1.0"
+    entries = vp.changelog.parse(git("show", "drawio-update:.changelog/41.txt"), "41.txt")
+    assert [kind for kind, _ in entries] == ["feature", "enhancement"]
+    assert "s3_moon" in entries[0][1] and "99.1.0" in entries[1][1]
 
 
 @pytest.mark.parametrize("newest, waiting, code, said", [
     (None, "[]", 0, "the newest release is"),
-    ("99.1.0", '[{"url": "https://github.com/o/r/pull/40"}]', 0, "::warning::"),
+    ("99.1.0", '[{"url": "https://github.com/o/r/pull/40", "isCrossRepository": false}]', 0, "::warning::"),
     ("99.1.0-rc; rm", "[]", 1, "::error::")])
 def test_viewer_pr_leaves_everything_alone_when_there_is_nothing_to_do(tmp_path, monkeypatch, capsys, newest, waiting, code, said):
     import render
-    vp, ran = _viewer_pr(tmp_path, monkeypatch, newest or render.DRAWIO_VERSION, waiting)
+    vp, asked, git = _viewer_pr(tmp_path, monkeypatch, newest or render.DRAWIO_VERSION, waiting)
     moved = tmp_path / "moved.json"
     assert vp.main(["update", str(moved)]) == code and vp.main(["publish", str(moved)]) == 0
     assert said in capsys.readouterr().out
-    assert not [cmd for cmd in ran if cmd[:3] != ("gh", "pr", "list")] and not list(tmp_path.glob("*.txt"))
+    assert not [cmd for cmd in asked if cmd[2] != "list"] and git("branch", "--format=%(refname:short)") == "main"
+
+
+def test_pin_viewer_tries_a_download_again(monkeypatch):
+    import io
+    pv, answers, waited = _pin_viewer(), [OSError("403"), io.BytesIO(b"the file")], []
+
+    def urlopen(*a, **k):
+        answer = answers.pop(0)
+        if isinstance(answer, OSError):
+            raise answer
+        return answer
+    monkeypatch.setattr(pv.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(pv.time, "sleep", waited.append)
+    assert pv.get("https://example.invalid/x") == b"the file" and waited == [pv.PAUSES[0]]
+
+
+def test_pin_viewer_refuses_a_name_that_is_not_one(tmp_path, monkeypatch):
+    """The names go into the registry, a pull request and a command to paste."""
+    pv = _pin_viewer()
+    monkeypatch.setattr(pv.render, "find_chrome", lambda: "chrome")
+    page = '<pre id="out">{"Fine Name": "a", "x;echo owned;#": "b"}</pre>'
+    monkeypatch.setattr(pv.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, page, ""))
+    with pytest.raises(pv.Problem, match="echo_owned"):
+        pv.pictures(tmp_path / "viewer.js", tmp_path / "stencils.js")
 
 
 @pytest.mark.skipif(not RENDER, reason="needs the viewer cache (AWSDIAGRAM_TEST_RENDER=1)")

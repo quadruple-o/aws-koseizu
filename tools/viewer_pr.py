@@ -107,7 +107,8 @@ def publish(moved: Path) -> None:
         print("nothing to publish")
         return
     change = json.loads(moved.read_text(encoding="utf-8"))
-    waiting = json.loads(run("gh", "pr", "list", "--head", BRANCH, "--state", "open", "--json", "url"))
+    waiting = [pr for pr in json.loads(run("gh", "pr", "list", "--head", BRANCH, "--state", "open", "--json", "url,isCrossRepository"))
+               if not pr["isCrossRepository"]]      # a fork may have a branch of this name too
     if waiting:
         print("::warning::draw.io %s is out, but %s is still open: merge or close it" % (change[1], waiting[0]["url"]))
         return

@@ -16,7 +16,8 @@ rest of the description alone:
             channel of every pixel: a changed diagram is shown beside the old
             one with the changed areas boxed in red, an unchanged one is
             folded away. ci.yml does this on every push to a pull request,
-            with --build-head so that both sides are drawn in the same job.
+            in two steps: `build` draws both sides and has no token, `examples
+            --built` compares and publishes.
   l2        the diagrams a fresh agent drew from each scenario's request alone
             (tools/run_evals.py), with the verdict of tests/check_case.py.
             Run by hand: the scenarios need a Claude login, which CI has not.
@@ -482,11 +483,16 @@ def main() -> int:
     ex.add_argument("--build-head", action="store_true",
                     help="build this checkout's examples now instead of reading --head; with --base-ref both sides "
                          "are then drawn by the same command in the same process environment")
+    ex.add_argument("--built", type=Path, metavar="DIR", help="show what `build` left there, instead of building or reading --head")
     ex.add_argument("--base-ref", help="build the examples of this commit too and compare (e.g. origin/main)")
     ex.add_argument("--base-dir", type=Path, help="compare with <example>.drawio.png in this directory instead of building")
     ex.add_argument("--base-label", help="what to call the comparison in the text (default: main and the short sha)")
     ex.add_argument("--label", default="この環境", help='who rendered, e.g. "CI（ubuntu-latest / Python 3.13）"')
     ex.add_argument("--head-sha", help="commit the renders were made from (default: HEAD)")
+    bd = sub.add_parser("build", help="only draw the examples of this checkout and of --base-ref, for `examples --built`: the "
+                                      "drawing runs draw.io's code, so CI does it in a step that has no token")
+    bd.add_argument("dir", type=Path)
+    bd.add_argument("--base-ref", required=True)
     l2 = sub.add_parser("l2", help="the diagrams of a tools/run_evals.py run")
     l2.add_argument("run", nargs="?", type=Path, help="run directory (default: the newest under tests/out/l2)")
     pn = sub.add_parser("prune", help="delete the image refs of pull requests closed long ago")
@@ -499,6 +505,12 @@ def main() -> int:
 
     if ns.section == "prune":
         return prune(ns.days, ns.dry_run)
+    if ns.section == "build":
+        (ns.dir / "base").mkdir(parents=True)
+        sha, failed = build_base(ns.base_ref, ns.dir / "base")
+        build_examples(ROOT, ns.dir / "head", "head", nested=True)
+        (ns.dir / "base.json").write_text(json.dumps({"sha": sha, "failed": failed}), encoding="utf-8")
+        return 0
     if ns.section == "l2":
         run = ns.run or newest_run()
         if not run.is_dir():
@@ -514,7 +526,11 @@ def main() -> int:
             sha, failed = build_base(ns.base_ref, base_dir)
             base_label = base_label or "main（`%s`）" % sha
         head_dir = ns.head
-        if ns.build_head:
+        if ns.built:
+            base = json.loads((ns.built / "base.json").read_text(encoding="utf-8"))
+            base_dir, head_dir, failed = ns.built / "base", ns.built / "head", base["failed"]
+            base_label = base_label or "main（`%s`）" % base["sha"]
+        elif ns.build_head:
             head_dir = work / "head"
             build_examples(ROOT, head_dir, "head", nested=True)
         head_sha = (ns.head_sha or _git("rev-parse", "HEAD"))[:7]

@@ -34,6 +34,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -50,6 +51,7 @@ REGISTRY = ROOT / "skills" / "draw" / "reference" / "aws4-shapes.json"
 NEWEST = "https://api.github.com/repos/jgraph/drawio/releases/latest"
 SIDEBAR = "js/diagramly/sidebar/Sidebar-AWS4.js"
 LINE_ART = "sub_resources"
+PAUSES = (10, 60)           # seconds before a download is tried again
 
 UNPACK = """<!DOCTYPE html><meta charset="utf-8"><body><pre id="out"></pre>
 <script>window.onDrawioViewerLoad = function() {};</script>
@@ -74,11 +76,14 @@ class Problem(Exception):
 
 def get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (awsdiagram pin_viewer.py)"})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return r.read()
-    except OSError as e:            # URLError and HTTPError are both one
-        raise Problem("could not fetch %s: %s" % (url, e)) from e
+    for pause in (*PAUSES, None):   # jsDelivr answers 403 for a moment when nobody asked for a release before
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except OSError as e:        # URLError and HTTPError are both one
+            if pause is None:
+                raise Problem("could not fetch %s: %s" % (url, e)) from e
+            time.sleep(pause)
 
 
 def newest() -> str:
@@ -125,7 +130,11 @@ def pictures(viewer: Path, stencils: Path) -> dict[str, str]:
     if not out:
         raise Problem("draw.io's own code did not unpack %s: the release is older than v32, or draw.io packs its stencils in "
                       "another way now\n%s" % (stencils.name, r.stderr[-400:]))
-    return {name.lower().replace(" ", "_"): drawing for name, drawing in json.loads(html.unescape(out.group(1))).items()}
+    found = {name.lower().replace(" ", "_"): drawing for name, drawing in json.loads(html.unescape(out.group(1))).items()}
+    odd = sorted(n for n in found if not re.fullmatch(r"[a-z0-9_]+", n))
+    if odd:                         # the names end up in the registry, in a pull request and in a command to paste
+        raise Problem("icon names with characters no icon name had so far: %r" % odd[:5])
+    return found
 
 
 def service_squares(version: str) -> dict[str, str]:
