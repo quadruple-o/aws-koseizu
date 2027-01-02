@@ -11,7 +11,7 @@
       "name": "aws-koseizu",
       "source": "./",
       "description": "Draw AWS architecture diagrams in the AWS Reference Architecture house style as an editable .drawio.png - from requirements, Terraform state files or Terraform code - lint-checked and rendered for inspection.",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "category": "development",
       "keywords": ["aws", "architecture", "diagram", "draw.io", "terraform", "tfstate"]
     }
