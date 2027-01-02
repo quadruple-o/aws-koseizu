@@ -73,13 +73,13 @@ class C:
 
     # icon categories - from the official Architecture-Service-Icons SVGs,
     # not from memory. reference/icons.md maps common services to these.
-    NETWORK = "#8C4FFF"     # VPC, ALB, NAT, IGW, Route 53, CloudFront, endpoints; also Analytics
+    NETWORK = "#8C4FFF"     # VPC, ALB, NAT, IGW, Route 53, CloudFront, API Gateway, endpoints; also Analytics
     COMPUTE = "#ED7100"     # EC2, ECS, EKS, Lambda, Fargate; also Containers
     DATABASE = "#C925D1"    # RDS, Aurora, DynamoDB, ElastiCache
     STORAGE = "#7AA116"     # S3, EBS, EFS
     AIML = "#01A88D"        # Bedrock, SageMaker
     SECURITY = "#DD344C"    # IAM, Cognito, WAF, KMS, ACM, Directory Service, Amplify
-    APP_INT = "#E7157B"     # EventBridge, SQS, SNS, Step Functions, API Gateway; also CloudWatch, Systems Manager
+    APP_INT = "#E7157B"     # EventBridge, SQS, SNS, Step Functions; also CloudWatch, Systems Manager
     DEV_TOOLS = "#C925D1"   # CodePipeline, CodeBuild, CodeDeploy (same value as Database)
     IOT = "#7AA116"         # IoT Core (same value as Storage)
 

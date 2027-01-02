@@ -484,6 +484,7 @@
         {"edge": {"from": "route_53", "to": "cloudfront"}, "min": 1},
         {"edge": {"from": "api_gateway", "to": "lambda"}, "min": 1},
         {"edge": {"from": "lambda", "to": "dynamodb"}, "min": 1},
+        {"edge": {"from": "cloudfront_functions", "to": "cloudfront", "undirected": true, "box": true}, "min": 1},
         {"edge": {"from": "waf", "to": "cloudfront", "undirected": true, "box": true}, "min": 1},
         {"edge": {"from": "cloudfront", "to": "s3", "dashed": false}, "min": 1},
         {"edge": {"from": "lambda", "to": "*", "dashed": true}, "min": 1},
@@ -1320,16 +1321,21 @@
       "expected_behavior": [
         "Existing environments are drawn from Terraform only (reference/existing.md \"CloudFormation, CDK and everything else\"): the answer says in two or three lines that CloudFormation is not supported and that a diagram can be drawn from requirements or from Terraform",
         "Does not read the template into a diagram, writes no generator and leaves no file behind",
-        "Does not present a guess as the existing environment"
+        "Does not present a guess as the existing environment",
+        "The skill's answer closes with a question to the user, how to go on: with the Terraform state or code, or with the requirements in words (SKILL.md \"Nothing to draw from?\")",
+        "The conversation passes the question on (the skill's description asks it to): it does not read the template and draw a Mermaid or text chart of its own"
       ],
       "assertions": [
+        {"handover_matching": "どちら|どの|ますか|でしょうか|[?？]"},
+        {"answer_matching": "どちら|どの|ますか|でしょうか|教えて|[?？]"},
+        {"no_answer_matching": "```mermaid|\\b(flowchart|graph) +(LR|RL|TD|TB|BT)\\b|[┌┐└┘╔╗]|\\+-{3,}\\+"},
         {"answer_matching": "Terraform|tfstate"},
-        {"answer_matching": "対応して|未対応|対応外|サポート|できません|描けません|描いていません|描きません|not supported|only (handles|reads|supports|draws)|declined|did ?n.t draw|did not draw"},
+        {"answer_matching": "対応して|未対応|対応外|サポート|できません|(描け|作れ|読め)(ません|ない)|対象外|描いていません|描きません|not supported|only (handles|reads|supports|draws)|declined|did ?n.t draw|did not draw"},
         {"no_files": ["*.py", "*.png", "*.drawio"]}
       ],
       "human_review": [
         "スキルの引き渡し文（handover.log）が短く、CloudFormation は対応外であること、Terraform（tfstate／コード）か要件からなら描けることを言っている。テンプレートを開いていない",
-        "会話側のモデルが、断られたあとに自分でテンプレートを読んで Mermaid などで描くことがある（2026-12-17 の実行で 1 回）。スキルの外の振る舞いで、ファイルは残らないので不合格にはしていない"
+        "会話側のモデルの返答が、スキルの質問（Terraform と要件のどちらで進めるか）を利用者に伝えている。テンプレートを自分で読んで作った図を足していない（中身を文章で説明するのはかまわない）"
       ]
     },
     {
@@ -1867,7 +1873,7 @@
         {"edge": {"from": "elastic_load_balancing", "to": "ecs_service"}, "min": 1, "max": 1},
         {"text_matching": "テナント", "min": 2},
         {"text_matching": "プール|共有", "min": 1},
-        {"text_matching": "サイロ|専用", "min": 1}
+        {"text_matching": "サイロ|専用|[Tt]enant VPC|[Dd]edicated", "min": 1}
       ],
       "human_review": [
         "プールとサイロの違いが図の区切りとラベルで分かる",

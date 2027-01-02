@@ -6,7 +6,9 @@
 The sheet shows every name three ways - line art (`icon()`), filled square
 (`service()`) and as a group icon (`group(gricon=)`) - so the choice between
 them is made by looking, not by guessing from the name. Names that are not in
-the registry are reported with the closest real names instead of a blank sheet.
+the registry are reported with the closest real names instead of a blank sheet,
+and a name that lint.py turns down - earlier artwork, or no picture at all -
+comes with the one to use.
 
 Two names for the same idea are common (`ecs_service` vs `ecs`) and several
 real names render as something else (see reference/icons.md), so probe
@@ -27,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from awsdiagram import C, Diagram, SHAPES_JSON  # noqa: E402
+from lint import EMPTY, SUPERSEDED  # noqa: E402
 
 # Sheet geometry: three glyphs per name in one column, 72 px glyphs so the
 # wordmark-style icons show whether they are legible at diagram size (64 px).
@@ -51,6 +54,13 @@ def kinds() -> dict[str, set[str]]:
 
 def registry() -> set[str]:
     return set(kinds())
+
+
+def note(name: str) -> str:
+    """What to use instead of a name that lint.py reports; empty for a good one."""
+    if name in EMPTY:
+        return "no picture, an empty square: use %s" % EMPTY[name]
+    return "earlier artwork: use %s" % SUPERSEDED[name] if name in SUPERSEDED else ""
 
 
 def sheet(names: list[str], out: Path) -> None:
@@ -83,7 +93,7 @@ def main() -> None:
             print("no stencil name contains %r" % ns.grep)
         for n in hits:
             # service -> service(), resource -> icon(), group -> group(gricon=)
-            print("%-48s [%s]" % (n, "+".join(sorted(by_kind[n]))))
+            print(("%-48s [%s]  %s" % (n, "+".join(sorted(by_kind[n])), note(n))).rstrip())
         return
     if not ns.names:
         ap.error("give stencil names, or --grep TEXT")
@@ -92,6 +102,9 @@ def main() -> None:
     for n in unknown:
         close = difflib.get_close_matches(n, names, n=5, cutoff=0.5)
         print("unknown stencil %r; closest: %s" % (n, ", ".join(close) or "(nothing similar)"))
+    for n in ns.names:
+        if note(n):
+            print("%s: %s" % (n, note(n)))
     known = [n for n in ns.names if n in names]
     if not known:
         sys.exit(1)

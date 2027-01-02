@@ -207,8 +207,9 @@ def not_clean(warnings: list[str]) -> None:
     print("NOT CLEAN: lint reported %d W (listed above). Fix each one in the generator and rebuild." % len(warnings))
     style = sorted(set(warnings) & ASKABLE)
     if style:
-        print("Only if the REQUEST itself asks for what a W complains about, keep the drawing and put this before "
-              "d.save(), with the user's words:")
+        print("Only if the REQUEST itself asks for what a W complains about, or a diagram you revise had it before your "
+              "change, keep the drawing and put this before d.save(), with the user's words (in a revision: that the "
+              "existing diagram has it):")
         for check in style:
             print('    d.asked("%s", "<the words of the request>")' % check)
 

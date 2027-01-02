@@ -49,12 +49,13 @@ column of filled squares with one line-art glyph in it; lint reports it as W
 `service-as-resource` (a task on its own as `container-levels`), and the checklist has
 it as item 22.
 
-`lint.py` checks both traps. `stencil-superseded` (W) names the current glyph
+`lint.py` checks these traps. `stencil-superseded` (W) names the current glyph
 for the older artwork the registry keeps: `quicksight` -> `quick_suite`,
 `certificate_manager` / `certificate_manager_2` -> `certificate_manager_3`,
 `cloudwatch` -> `cloudwatch_2`, `group_vpc` -> `group_vpc2` (the table "Names
 that draw the wrong thing" below; the list is `SUPERSEDED` in `scripts/lint.py`
-and the two move together). `resource-as-service` (W) reports a name that the
+and the two move together). `stencil-empty` (W) does the same for a name that has no
+picture at all (`EMPTY`, same table). `resource-as-service` (W) reports a name that the
 registry lists only as a resource icon - `cloudfront_functions`,
 `lambda_function`, `queue` ... - drawn with `service()`; a name that exists in
 both forms (`certificate_manager`) is left alone.
@@ -62,10 +63,8 @@ both forms (`certificate_manager`) is left alone.
 The registry `reference/aws4-shapes.json` tells the two apart without a
 render: a name under a domain category (`compute`, `networking` ...) is a
 service icon, a name under `sub_resources` a resource icon, `groups` holds
-group icons. Caveats: `iam` and `kms` are listed as services but draw an empty
-square; where `x` and `x_2` / `x_3` both exist the suffixed name is the newer
-artwork; and `categories.*.fillColor` is wrong for several categories, so take
-colours from the table below. A resource glyph on a filled square
+group icons. Where `x` and `x_2` / `x_3` both exist the suffixed name is the newer
+artwork. A resource glyph on a filled square
 (`service("nat_gateway")`) and a service glyph as line art
 (`icon("elastic_load_balancing")`) are forms AWS never ships; the names are
 real, so `save()` cannot catch either — probe.
@@ -75,17 +74,20 @@ real, so `save()` cannot catch either — probe.
 Constants in `scripts/awsdiagram.py`, values read from the official
 `Arch_*_48.svg` files; where two official categories share a value one
 constant serves both. Resource icons take the colour of their service
-(`endpoints` is `C.NETWORK`, `db_instance` is `C.DATABASE`).
+(`endpoints` is `C.NETWORK`, `db_instance` is `C.DATABASE`). The colour goes with the
+service, not with its neighbours in the picture: AWS WAF beside CloudFront stays
+`C.SECURITY`. `lint.py` compares every square with the registry, which holds the same
+values per category (W `service-colour`).
 
 | Constant | Value | Services |
 | --- | --- | --- |
 | `C.COMPUTE` | `#ED7100` | EC2, Lambda, Fargate, Elastic Beanstalk, Batch; Containers: ECS, EKS, ECR; also Media Services |
-| `C.DATABASE` | `#C925D1` | RDS, Aurora, DynamoDB, ElastiCache, DocumentDB, Neptune, MemoryDB |
+| `C.DATABASE` | `#C925D1` | RDS, Aurora, DynamoDB, ElastiCache, DocumentDB, Neptune, MemoryDB, DMS |
 | `C.STORAGE` | `#7AA116` | S3, EBS (`elastic_block_store`), EFS (`elastic_file_system`), FSx, AWS Backup; also Cloud Financial Management |
-| `C.NETWORK` | `#8C4FFF` | VPC, Elastic Load Balancing, Route 53, CloudFront, Transit Gateway, Direct Connect, Site-to-Site VPN, Client VPN, PrivateLink, Global Accelerator; Analytics: Kinesis Data Streams, Data Firehose, Glue, Athena, OpenSearch Service, MSK, EMR, Redshift, and the unified Amazon SageMaker platform (`sagemaker_2`) |
-| `C.AIML` | `#01A88D` | Bedrock, Bedrock AgentCore, SageMaker AI (`sagemaker`), Comprehend, Rekognition, Textract, Transcribe, Polly, Lex; also Migration (DMS, DataSync, Transfer Family) and End User Computing (WorkSpaces) |
-| `C.SECURITY` | `#DD344C` | IAM, KMS, Cognito, WAF, Shield, Certificate Manager, Secrets Manager, Directory Service, GuardDuty; also Amplify (Front-End Web & Mobile) and Amazon Quick (Business Applications) |
-| `C.APP_INT` | `#E7157B` | API Gateway, EventBridge, SQS, SNS, Step Functions, AppFlow, Amazon MQ; Management & Governance: CloudWatch, Systems Manager, CloudTrail, Config, CloudFormation, Organizations |
+| `C.NETWORK` | `#8C4FFF` | VPC, Elastic Load Balancing, Route 53, CloudFront, Transit Gateway, Direct Connect, Site-to-Site VPN, Client VPN, PrivateLink, Global Accelerator, API Gateway; Analytics: Kinesis Data Streams, Data Firehose, Glue, Athena, Lake Formation, OpenSearch Service, MSK, EMR, Redshift, and the unified Amazon SageMaker platform (`sagemaker_2`) |
+| `C.AIML` | `#01A88D` | Bedrock, Bedrock AgentCore, SageMaker AI (`sagemaker`), Comprehend, Rekognition, Textract, Transcribe, Polly, Lex; also Migration (DataSync, Transfer Family) and End User Computing (WorkSpaces) |
+| `C.SECURITY` | `#DD344C` | IAM, KMS, Cognito, WAF, Shield, Certificate Manager, Secrets Manager, Directory Service, GuardDuty; also Amplify (Front-End Web & Mobile) and Amazon Quick, SES and Connect (Business Applications) |
+| `C.APP_INT` | `#E7157B` | EventBridge, SQS, SNS, Step Functions, AppFlow, Amazon MQ; Management & Governance: CloudWatch, Systems Manager, CloudTrail, Config, CloudFormation, Organizations |
 | `C.DEV_TOOLS` | `#C925D1` | CodePipeline, CodeBuild, CodeDeploy, CodeCommit, CodeArtifact, X-Ray (`xray`) — same value as Database |
 | `C.IOT` | `#7AA116` | IoT Core, IoT Greengrass, IoT SiteWise, and the `sensor` / `iot_thing_*` line art — same value as Storage |
 
@@ -115,7 +117,8 @@ thing" lists the near misses.
 | MSK | `managed_streaming_for_kafka` S; `msk_amazon_msk_connect` R | |
 | SageMaker | `sagemaker` S = SageMaker AI (`C.AIML`); `sagemaker_2` S = the unified Amazon SageMaker platform (`C.NETWORK`) | Two products, two glyphs |
 | Bedrock, AgentCore | `bedrock` S, `bedrock_agentcore` S | AgentCore has no resource icons: one square per capability, labelled "AgentCore Runtime"; see "One service, many instances" |
-| API Gateway, EventBridge, SQS, SNS, Step Functions, AppFlow | same names S; `eventbridge_scheduler`, `eventbridge_pipes`, `queue`, `topic` R | `C.APP_INT` |
+| API Gateway | `api_gateway` S | `C.NETWORK`: AWS files it under Networking & Content Delivery, not with EventBridge and SQS |
+| EventBridge, SQS, SNS, Step Functions, AppFlow | same names S; `eventbridge_scheduler`, `eventbridge_pipes`, `queue`, `topic` R | `C.APP_INT` |
 | CloudWatch, Systems Manager, CloudTrail | `cloudwatch_2` S, `systems_manager` S, `cloudtrail` S; `cloudwatch_logs`, `cloudwatch_synthetics` R | `C.APP_INT`; plain `cloudwatch` is the older glyph |
 | Cognito, WAF, Shield, Secrets Manager, Amplify | same names S | `C.SECURITY` |
 | GuardDuty, Security Hub, Inspector, Macie, Detective | `guardduty` S, `security_hub` S, `inspector` S, `macie` S, `detective` S | `C.SECURITY`; in the 「監査とセキュリティ」 box with Config (`config` S) and CloudTrail, see layout.md |
@@ -162,8 +165,9 @@ not in the tables above.
 | RDS instance | `rds_instance`, `rds_instance_alt`, `rds_postgresql_instance`, `rds_mysql_instance` ... — wordmarks (W `engine-icon`) | `db_instance` / `db_instance_standby` / `db_instance_read_replica`, or `service("rds")` |
 | EC2 instance | `instance` — an empty rounded square | `instance2` (chip); `ec2` is the service glyph, `instances` a stack |
 | VPC endpoint (only where the endpoint ITSELF is the subject; a diagram that merely reaches services over one draws no glyph — layout.md "Regional services reached over VPC endpoints") | `vpc_privatelink`, `privatelink` via `icon()` — the PrivateLink service glyph without its square | `endpoints` |
-| IAM, KMS | `iam`, `kms` — an empty red square from either call | `identity_and_access_management`, `key_management_service` |
-| IAM role | `iam_role` via `service()` — an empty red square | `icon("role")` (the official hard-hat glyph, `C.SECURITY`), main label "IAM role", role in the sub-label. IAM is global: the role stands in its ACCOUNT box, outside the Region box (layout.md "Several accounts") |
+| IAM, KMS, IAM Identity Center | `iam`, `kms`, `sso` — no picture: an empty square from either call (W `stencil-empty`, as for the next two rows) | `identity_and_access_management`, `key_management_service`, `single_sign_on` |
+| Parts of IAM, WAF, Inspector | `iam_access_analyzer`, `iam_add_on`, `iam_aws_sts`, `iam_aws_sts_alternate`, `iam_data_encryption_key`, `iam_encrypted_data`, `iam_long_term_security_credential`, `iam_mfa_token`, `iam_permissions`, `iam_temporary_security_credential`, `waf_filtering_rule`, `inspector_agent` — an empty square | `icon()` with the name without its prefix: `access_analyzer`, `addon`, `sts`, `sts_alternate`, `data_encryption_key`, `encrypted_data`, `long_term_security_credential`, `mfa_token`, `permissions`, `temporary_security_credential`, `filtering_rule`, `agent` |
+| IAM role | `iam_role` — an empty square | `icon("role")` (the official hard-hat glyph, `C.SECURITY`), main label "IAM role", role in the sub-label. IAM is global: the role stands in its ACCOUNT box, outside the Region box (layout.md "Several accounts") |
 | Certificate Manager | `certificate_manager` (key in a circle), `certificate_manager_2` (window with a tick) — earlier artwork | `certificate_manager_3` (document with a star seal) |
 | CloudWatch | `cloudwatch` — earlier artwork, an open arc in the lens | `cloudwatch_2` (double ring in the lens) |
 | QuickSight | `quicksight` — the earlier chart glyph of a renamed product | `quick_suite` |
@@ -351,10 +355,12 @@ the diagram matters, compare:
   package but not in draw.io: `Res_AWS-Direct-Connect_Gateway`,
   `Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD`. `Arch_AWS-X-Ray` is
   `#C925D1`, `Arch_AWS-Amplify` `#DD344C`.
-- Registry `categories.*.fillColor` disagreed with the package for Storage,
-  IoT, Cloud Financial Management, Migration, Customer Enablement (`#3F8624`),
-  Business Applications and Front-End Web & Mobile (`#E7157B`), End User
-  Computing (`#ED7100`), Games and Satellite.
+- 2027-01-02: the registry's `fillColor` now holds the package's values and its
+  categories follow the package (the draw.io sidebar differs for ten of them); the
+  same package again, all 305 service icons compared by name. It files API Gateway
+  under Networking & Content Delivery only (`#8C4FFF`) and DMS under Databases only
+  (`#C925D1`); so do the tables above, the examples and lint from version 3.0.0 on.
+  The draw.io sidebar still has API Gateway in pink, as version 2 drew it.
 - AgentCore: one stencil (`bedrock_agentcore`), one official service icon
   (`Arch_Amazon-Bedrock-AgentCore`), no resource icons. Of 18 AWS blog and
   Solutions Guidance diagrams looked at on 2026-12-10 (published Jun–Dec 2026),
