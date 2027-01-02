@@ -15,27 +15,28 @@ workaround for each. Paths are relative to the skill directory.
 
 ## Rendering: viewer cache and stale stencils
 
-`scripts/render.py` needs the draw.io viewer (`viewer-static.min.js`) and the
-AWS stencils (`stencils/aws4.xml`), about 10 MB together. The first render
-downloads them into `~/.cache/awsdiagram` (override with `AWSDIAGRAM_CACHE`);
-every later render loads them from there, so rendering works offline.
+`scripts/render.py` needs the draw.io viewer (`viewer-static.min.js`) and its
+stencils (`stencils.min.js`), about 9 MB together. The first render downloads
+them into `~/.cache/awsdiagram/<draw.io version>` (override the folder above it
+with `AWSDIAGRAM_CACHE`); every later render loads them from there, so
+rendering works offline.
 
 Both files come from **one pinned draw.io release** (`DRAWIO_VERSION` in
 `render.py`, fetched from the release tag on jsDelivr, then on
 raw.githubusercontent.com) and must match the SHA-256 recorded beside it, so
 every machine and every CI run draws the same pixels and a truncated or
-altered download is refused. A cached file with another hash - an older
-cache, say - is replaced on the next render; if the pinned file cannot be
-fetched then, the cached copy is used with a WARNING. The `wrote` line prints
-the release.
+altered download is refused. A version of this skill that pins another release
+downloads it on its first render; if that fails, the release cached before is
+used with a WARNING. The `wrote` line prints the release.
 
-- draw.io updates the stencils roughly quarterly. A newer icon set arrives by
-  raising the pin (the plugin's `tools/pin_viewer.py <version>` prints the
-  hashes and the stencil names `reference/aws4-shapes.json` lacks), not by
-  deleting the cache; `--no-cache` renders online once with whatever
-  viewer.diagrams.net serves today, without touching the cache.
-  `reference/aws4-shapes.json` is a separate copy of the name list and has to
-  be extended before `save()` admits new names.
+- draw.io updates the stencils roughly quarterly. A newer icon set arrives with
+  an update of this skill, which moves the pin and the name list
+  (`tools/pin_viewer.py --update` in its repository), not by deleting the cache;
+  `--no-cache` renders online once with whatever viewer.diagrams.net serves
+  today, without touching the cache.
+- `viewer-static.min.js` and `stencils/` directly in `~/.cache/awsdiagram` are
+  from version 2 of this skill, which kept one release there. Version 3 does not
+  read them - its first render needs the network - and they can be deleted.
 - The reverse also bites: a `.drawio` or `.drawio.png` opened in a draw.io
   build older than a stencil it uses draws that icon as a coloured square
   with no glyph — `bedrock_agentcore` (added around draw.io 29.6, 2026-03)
@@ -106,8 +107,8 @@ Three obvious ways to show a `.drawio` in a browser fail:
   cannot reach `127.0.0.1`.
 - Playwright refuses `file://` URLs.
 
-So `preview.py` serves a small page that loads `viewer-static.min.js` and
-inlines the XML, and `render.py` builds the same page and opens it from
+So `preview.py` serves a small page that inlines the XML and loads the viewer and
+its stencils, and `render.py` builds the same page and opens it from
 `file://` in headless Chrome with `--allow-file-access-from-files`. draw.io
 desktop, which could export PNG, SVG and PDF from the command line, is not
 assumed to be installed; `scripts/drawio_png.py` makes the editable

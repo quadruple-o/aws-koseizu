@@ -237,14 +237,14 @@ def check_env() -> int:
         line(True, "browser", render.find_chrome())
     except SystemExit as e:
         line(False, "browser", str(e))
-    root = render.cache_dir()
+    root = render.release_dir()
     cached = all((root / local).exists() and render.sha256_of(root / local) == want
                  for _rel, local, want in render.ASSETS)
     if cached:
         line(True, "viewer", "draw.io v%s cached in %s" % (render.DRAWIO_VERSION, root))
     else:
         # not a failure: the first render fetches it, and needs network for that
-        print(("note viewer   draw.io v%s is not in %s yet; the first render downloads it (10 MB, needs network)"
+        print(("note viewer   draw.io v%s is not in %s yet; the first render downloads it (9 MB, needs network)"
                % (render.DRAWIO_VERSION, root)).encode("ascii", "replace").decode("ascii"))
     print("ready" if not missing else "NOT READY: %d missing" % missing)
     return missing
@@ -284,10 +284,10 @@ def main() -> None:
         if ns.lint_only:
             not_clean(warnings)
             return
-        from render import TIME_BUDGET_MS, canvas_size, render
+        from render import assets, canvas_size, render, TIME_BUDGET_MS
         xml = drawio.read_text(encoding="utf-8")
         w, h = canvas_size(xml)
-        im, scale = render(drawio, ns.dsf, ns.time_budget or TIME_BUDGET_MS, not ns.no_cache)
+        im, scale = render(drawio, ns.dsf, ns.time_budget or TIME_BUDGET_MS, assets(not ns.no_cache))
         buf = io.BytesIO()
         im.save(buf, format="PNG")
         out.parent.mkdir(parents=True, exist_ok=True)

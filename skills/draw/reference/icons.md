@@ -103,7 +103,7 @@ thing" lists the near misses.
 | Direct Connect | `direct_connect` S | No stencil for the Direct Connect gateway (the package has a resource icon for it); describe it in the step text |
 | Site-to-Site VPN, Client VPN | `site_to_site_vpn` S, `client_vpn` S; `customer_gateway`, `vpn_gateway`, `vpn_connection` R | |
 | Route 53 | `route_53` S; `route_53_resolver`, `route_53_resolver_dns_firewall`, `hosted_zone` R | The official hybrid-DNS diagram draws Resolver endpoints as line art too |
-| Directory Service, Managed Microsoft AD | `directory_service` S + italic sub-label | No Managed Microsoft AD stencil (the package has one) |
+| Directory Service, Managed Microsoft AD | `directory_service` S + italic sub-label; `aws_managed_microsoft_ad` R | The square for the service; the line art for one directory inside a picture that already has the square |
 | EKS | `frame(gricon="eks")` for the cluster, `group_ec2_instance_contents` for the node, `container_1` R for the Pod — "Amazon ECS and Amazon EKS". `eks` S for a control plane the request asks for, or for EKS as one step outside a VPC. `eks_cloud`, `eks_anywhere`, `eks_distro` are other products | `C.COMPUTE` |
 | ECS, Fargate | `frame(gricon="ecs")` for the cluster, `frame(gricon="ecs_service")` for the service, `ecs_task` R for the task — same section. `ecs` S for ECS as one step outside a VPC. `fargate` S is the product glyph, for a diagram about Fargate itself; `container_1` ... `container_3` R for containers inside a task | `C.COMPUTE` |
 | ECR | `ecr` S; `container_registry_image`, `registry` R | |
@@ -129,7 +129,7 @@ thing" lists the near misses.
 | ElastiCache | `elasticache` S + italic engine | `elasticache_for_valkey` / `_redis` / `_memcached` R only when engines must be told apart in one diagram |
 | RDS, Aurora, DynamoDB | `rds`, `aurora`, `dynamodb` S; `rds_multi_az`, `db_instance*` R | |
 | EC2, Lambda | `ec2` S, `lambda` S; `instance2`, `instances`, `lambda_function` R | |
-| S3, EBS, EFS | `s3`, `elastic_block_store`, `elastic_file_system` S | `ebs` and `efs` do not exist |
+| S3, EBS, EFS | `s3`, `elastic_block_store`, `elastic_file_system` S; `s3_files` R (S3 Files) | `ebs` and `efs` do not exist |
 | Corporate data center, on-premises | `group_corporate_data_center` G (building), `group_on_premise` G (server rack, the official "Server contents") | `corporate_data_center` / `corporate_data_center2` R are draw.io-only building glyphs; `office_building` R is the official one |
 | People | `users` (three), `user` (one) R | Official `Res_Users` / `Res_User`; `illustration_users` is draw.io-only |
 | Devices | `client` (desktop) R, `mobile_client` (phone) R | Official `Res_Client` / `Res_Mobile-client`; `illustration_devices`, `mobile` are draw.io-only |
@@ -143,7 +143,7 @@ registry), and `scripts/probe.py` names the closest real ones.
 | Wanted | Does not exist | Use |
 | --- | --- | --- |
 | Public / private subnet group icon | `group_public_subnet`, `group_private_subnet` | `group_security_group` (padlock, the official subnet glyph) or `group_subnet`; the stroke colour tells them apart |
-| Managed Microsoft AD | `managed_microsoft_ad` | `directory_service` + sub-label |
+| Managed Microsoft AD | `managed_microsoft_ad` | `directory_service` + sub-label; its line art is `aws_managed_microsoft_ad` |
 | CodeConnections | `codeconnections` | Edge label |
 | Devices | `devices` | `client`, `mobile_client`, `illustration_devices` |
 | Hosted zone | `route_53_hosted_zone` | `hosted_zone` |
@@ -310,7 +310,7 @@ d.icon("fn", "cloudfront_functions", "CloudFront Functions<div><i>URL の書き�
 
 ## Are these icons current?
 
-draw.io ships the AWS shapes in `stencils/aws4.xml` (`Sidebar-AWS4.js` names
+draw.io ships the AWS shapes packed in `js/stencils.min.js` (`Sidebar-AWS4.js` names
 the current palette, `Sidebar-AWS4b.js` the legacy one). AWS refreshes its icon
 package about quarterly and draw.io follows later, so artwork changed in
 between renders as the old glyph and a new service has no name at all. When
@@ -361,6 +361,11 @@ the diagram matters, compare:
   under Networking & Content Delivery only (`#8C4FFF`) and DMS under Databases only
   (`#C925D1`); so do the tables above, the examples and lint from version 3.0.0 on.
   The draw.io sidebar still has API Gateway in pink, as version 2 drew it.
+- 2027-01-02: draw.io 33.0.9 against 31.4.1, shape by shape: 13 names more, none gone,
+  no drawing changed. Where draw.io files the new service icons agrees with the same
+  package (Interconnect `C.NETWORK`, FinOps Agent `C.STORAGE`, Elemental Inference
+  `C.AIML`, Sustainability and Console Mobile Application `C.APP_INT`). The Direct
+  Connect gateway still has no stencil.
 - AgentCore: one stencil (`bedrock_agentcore`), one official service icon
   (`Arch_Amazon-Bedrock-AgentCore`), no resource icons. Of 18 AWS blog and
   Solutions Guidance diagrams looked at on 2026-12-10 (published Jun–Dec 2026),

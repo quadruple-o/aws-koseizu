@@ -77,7 +77,7 @@ and the hand-over says so: secrets, and text that passes the page off as an AWS 
 - Python 3.11+ with Pillow (`pip install "pillow>=13.0.0"`) — render.py and drawio_png.py
 - Chrome or Edge at the usual install path or on PATH (override: `AWSDIAGRAM_CHROME`)
 - Network once: the first render caches the draw.io viewer and AWS stencils
-  (10 MB, one pinned draw.io release, hash-checked) in `~/.cache/awsdiagram`;
+  (9 MB, one pinned draw.io release, hash-checked) in `~/.cache/awsdiagram`;
   after that rendering is offline
 - The commands below are bash; run them in the Bash tool. They say
   `python3`; on a machine where only `python` is on PATH (Windows), use that

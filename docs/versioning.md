@@ -94,23 +94,33 @@ CI がマニフェストの検証に使う Claude Code も `ci.yml` で版を固
 （`npm install -g @anthropic-ai/claude-code@<版>`）。Dependabot はこれを追わないので、
 `npm view @anthropic-ai/claude-code version` で新しい版を確かめて手で上げます。
 
-描画に使う draw.io のビューワーと AWS ステンシルも 1 つのリリースに固定しています
+描画に使う draw.io のビューワーとアイコン集も 1 つのリリースに固定しています
 （`skills/draw/scripts/render.py` の `DRAWIO_VERSION` と 2 つの SHA-256）。どのマシンでも CI でも同じ画素が
-出るようにするためで、ハッシュの合わないダウンロードは使いません。上げるときは
-`python tools/pin_viewer.py <新しい版>` が出すハッシュと版を `render.py` に書き、同梱の例を作り直して目で確かめます
-（引数なしで実行すると、いまの固定が上流と一致しているかを確かめる）。新しいステンシル名があれば同じ出力に並ぶので、
-`reference/aws4-shapes.json` に足します。例の図の見た目が変わる更新は様式の変更と同じ扱い（MAJOR）です。
+出るようにするためで、ハッシュの合わないダウンロードは使いません。利用者の環境は、プラグインを更新したあと
+最初に図を描くときに、新しい版のファイルをダウンロードします。
+
+```bash
+python tools/pin_viewer.py            # いまの固定が正しいか、新しい版が出ていないかを確かめる
+python tools/pin_viewer.py --update   # 最新の版に上げる（版を選ぶなら --update 33.1.0）
+```
+
+`--update` は、版とハッシュを `render.py` に、増えたアイコンの名前を `reference/aws4-shapes.json` に書き込みます。
+いまあるアイコンの絵が無くなる版なら、何も書かずに止まります。そのあと、表示される残りの作業をして PR を出します。
+CI が新旧の両方で同梱の例を描いて比べます。例の見た目が変わる更新は様式の変更と同じ扱い（MAJOR）です。変わらなければ、
+アイコンが増えるときは MINOR、増えないときは PATCH です。
 
 ## リリースの手順
 
-1. リリース用のブランチで、まだリリースしていない変更を見て、上げる桁を決める。
+1. draw.io の新しい版が出ていないか、`python tools/pin_viewer.py` で確かめる。出ていれば、先に別の PR で上げておく
+   （「依存パッケージの更新」）。
+2. リリース用のブランチで、まだリリースしていない変更を見て、上げる桁を決める。
 
    ```bash
    git fetch --tags                          # 直前のリリースのタグと比べるので要る
    python tools/changelog.py preview
    ```
 
-2. CHANGELOG の節を作り、manifest 2 つの版を上げる。直前のタグより後に足された `.changelog/*.txt` が
+3. CHANGELOG の節を作り、manifest 2 つの版を上げる。直前のタグより後に足された `.changelog/*.txt` が
    `## [x.y.z] - YYYY-MM-DD` の節になり、比較リンクも足される。`.changelog` のファイルは消さない。
 
    ```bash
@@ -119,16 +129,16 @@ CI がマニフェストの検証に使う Claude Code も `ci.yml` で版を固
 
    できた節を読み、直したい文があれば CHANGELOG.md をここで直す（手で触るのはこの時だけ）。
    MAJOR の理由などを足すなら、リリースの PR の `.changelog/<番号>.txt` に `release-note:note` で書いてから実行する。
-3. 確認する。テストにはバージョンの一致チェックが含まれる。
+4. 確認する。テストにはバージョンの一致チェックが含まれる。
 
    ```bash
    python tools/release_notes.py            # manifest 2 つと CHANGELOG の最新節が一致するか
    AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v
    ```
 
-4. 同梱の例の見た目を変えたリリースでは、作例ページの画像を作り直す: `python tools/gallery.py`。
+5. 同梱の例の見た目を変えたリリースでは、作例ページの画像を作り直す: `python tools/gallery.py`。
    画像は手で置かない。例の図は PR 本文の「同梱の例」の節でも確かめる。
-5. コミットしてタグを打ち、push する。
+6. コミットしてタグを打ち、push する。
 
    ```bash
    git commit -am "Release 1.0.0"
@@ -136,7 +146,7 @@ CI がマニフェストの検証に使う Claude Code も `ci.yml` で版を固
    git push origin main --follow-tags
    ```
 
-6. `release.yml` が `tools/release_notes.py v1.0.0` でタグ・manifest・CHANGELOG の一致を確かめ、
+7. `release.yml` が `tools/release_notes.py v1.0.0` でタグ・manifest・CHANGELOG の一致を確かめ、
    CHANGELOG の該当節を本文に GitHub Release を作り、**Latest** にする（SemVer の pre-release は
    `v1.1.0-rc.1` のようなハイフン付きの版で、そのタグだけ pre-release になる）。
    利用者は `claude plugin update aws-koseizu@aws-koseizu` で更新する。

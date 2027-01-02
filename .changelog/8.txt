@@ -1,0 +1,7 @@
+```release-note:feature
+新しい AWS アイコンを 13 個使えるようにしました。S3 Files、AWS Managed Microsoft AD、AWS Interconnect、AWS FinOps Agent、AWS Elemental Inference、AWS Sustainability、AWS Console Mobile Application などです。
+```
+
+```release-note:enhancement
+描画に使う draw.io を 31.4.1 から 33.0.9 に上げました。作例の見た目は変わりません。更新したあと最初に図を描くときに、新しいファイル（約 9 MB）をダウンロードします。
+```

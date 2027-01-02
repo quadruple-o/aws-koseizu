@@ -15,10 +15,10 @@ Why a page of our own - three obvious approaches do NOT work:
     never reach a server on localhost.
   * Playwright refuses file:// URLs.
 
-So: a tiny page that loads viewer-static.min.js and inlines the XML in a
-data-mxgraph attribute, served over http://127.0.0.1. The viewer script comes
-from viewer.diagrams.net unless build() is given local copies (render.py keeps
-them in a cache).
+So: a tiny page that inlines the XML in a data-mxgraph attribute and loads
+viewer-static.min.js and the stencils (stencils.min.js), served over
+http://127.0.0.1. Both scripts come from viewer.diagrams.net unless build() is
+given local copies (render.py keeps them in a cache).
 """
 
 from __future__ import annotations
@@ -38,33 +38,36 @@ from drawio_png import read_xml  # noqa: E402
 # toolbar keeps the viewer from drawing one (it still reserves 26 px on top).
 VIEWER_CONFIG = {"highlight": "#0000ff", "nav": True, "resize": True, "toolbar": ""}
 
+# The viewer draws as soon as it is loaded unless onDrawioViewerLoad says
+# otherwise; it has to wait for the stencils, which the second script hands it.
+ONLINE = "https://viewer.diagrams.net/js/"
 PAGE = (
     '<!DOCTYPE html><html><head><meta charset="utf-8">'
-    "<style>html,body{margin:0;background:#fff}</style>%s</head><body>"
+    "<style>html,body{margin:0;background:#fff}</style>"
+    "<script>window.onDrawioViewerLoad=function(){};</script></head><body>"
     '<div class="mxgraph" style="max-width:100%%;border:0;" data-mxgraph="%s"></div>'
-    '<script src="%s"></script>'
+    '<script src="%s"></script><script src="%s"></script>'
+    "<script>GraphViewer.processElements();</script>"
     "</body></html>"
 )
 
 
 def build(drawio_path: Path, out_dir: Path, viewer_src: Path | None = None,
-          stencil_dir: Path | None = None) -> Path:
+          stencils_src: Path | None = None) -> Path:
     """Write out_dir/preview.html for the diagram. With `viewer_src` and
-    `stencil_dir` the page loads the viewer and the AWS stencils from those
+    `stencils_src` the page loads the viewer and the stencils from those
     local files (needs --allow-file-access-from-files in Chrome)."""
     import html as html_mod
 
     xml = read_xml(drawio_path)
     cfg = dict(VIEWER_CONFIG, xml=xml)
     attr = html_mod.escape(json.dumps(cfg), quote=True)
-    head = ""
-    src = "https://viewer.diagrams.net/js/viewer-static.min.js"
-    if viewer_src and stencil_dir:
-        head = "<script>window.STENCIL_PATH=%s;</script>" % json.dumps(Path(stencil_dir).resolve().as_uri())
-        src = Path(viewer_src).resolve().as_uri()
+    scripts = (ONLINE + "viewer-static.min.js", ONLINE + "stencils.min.js")
+    if viewer_src and stencils_src:
+        scripts = (Path(viewer_src).resolve().as_uri(), Path(stencils_src).resolve().as_uri())
     out_dir.mkdir(parents=True, exist_ok=True)
     page = out_dir / "preview.html"
-    page.write_text(PAGE % (head, attr, src), encoding="utf-8")
+    page.write_text(PAGE % ((attr,) + scripts), encoding="utf-8")
     return page
 
 
