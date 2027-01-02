@@ -284,10 +284,10 @@ def main() -> None:
         if ns.lint_only:
             not_clean(warnings)
             return
-        from render import TIME_BUDGET_MS, canvas_size, render
+        from render import assets, canvas_size, render, TIME_BUDGET_MS
         xml = drawio.read_text(encoding="utf-8")
         w, h = canvas_size(xml)
-        im, scale = render(drawio, ns.dsf, ns.time_budget or TIME_BUDGET_MS, not ns.no_cache)
+        im, scale = render(drawio, ns.dsf, ns.time_budget or TIME_BUDGET_MS, assets(not ns.no_cache))
         buf = io.BytesIO()
         im.save(buf, format="PNG")
         out.parent.mkdir(parents=True, exist_ok=True)

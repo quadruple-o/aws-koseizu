@@ -35,7 +35,8 @@ used with a WARNING. The `wrote` line prints the release.
   `--no-cache` renders online once with whatever viewer.diagrams.net serves
   today, without touching the cache.
 - `viewer-static.min.js` and `stencils/` directly in `~/.cache/awsdiagram` are
-  from version 2 of this skill, which kept one release there. They can be deleted.
+  from version 2 of this skill, which kept one release there. Version 3 does not
+  read them - its first render needs the network - and they can be deleted.
 - The reverse also bites: a `.drawio` or `.drawio.png` opened in a draw.io
   build older than a stencil it uses draws that icon as a coloured square
   with no glyph — `bedrock_agentcore` (added around draw.io 29.6, 2026-03)
@@ -106,8 +107,8 @@ Three obvious ways to show a `.drawio` in a browser fail:
   cannot reach `127.0.0.1`.
 - Playwright refuses `file://` URLs.
 
-So `preview.py` serves a small page that loads `viewer-static.min.js` and
-inlines the XML, and `render.py` builds the same page and opens it from
+So `preview.py` serves a small page that inlines the XML and loads the viewer and
+its stencils, and `render.py` builds the same page and opens it from
 `file://` in headless Chrome with `--allow-file-access-from-files`. draw.io
 desktop, which could export PNG, SVG and PDF from the command line, is not
 assumed to be installed; `scripts/drawio_png.py` makes the editable

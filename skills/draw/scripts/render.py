@@ -266,8 +266,9 @@ def find_frame(im, w: int, h: int, dsf: int, out_of_page: list[str], time_budget
     return left + inset, top + inset, scale
 
 
-def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, use_cache: bool = True):
-    """Return (PIL image of exactly the page, scale it was drawn at)."""
+def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, local: tuple[Path, Path] | None = None):
+    """Return (PIL image of exactly the page, scale it was drawn at). `local` is
+    what assets() found; None renders online."""
     from PIL import Image
 
     xml = read_xml(src)
@@ -275,7 +276,6 @@ def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, use_cache
     out_of_page = overflow(xml, w, h)
     if out_of_page:
         print("WARNING: outside the page, render will be scaled down: " + ", ".join(out_of_page[:6]))
-    local = assets(use_cache)
     work = Path(tempfile.mkdtemp(prefix="awsdiagram-render-"))
     try:
         framed = work / "framed.drawio"
@@ -336,7 +336,8 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     w, h = canvas_size(read_xml(src))
-    im, scale = render(src, ns.dsf, ns.time_budget, not ns.no_cache)
+    local = assets(not ns.no_cache)
+    im, scale = render(src, ns.dsf, ns.time_budget, local)
     k = ns.dsf * scale
 
     if ns.crop:
@@ -356,7 +357,7 @@ def main() -> None:
         from PIL import Image
         im = im.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     im.save(out, optimize=True)
-    stamp = "" if ns.no_cache else "  draw.io v%s" % DRAWIO_VERSION
+    stamp = "  draw.io v%s" % local[0].parent.name if local else ""
     print("wrote %s  %dx%d px  (canvas %dx%d, %dx)%s" % (out, im.width, im.height, w, h, ns.dsf, stamp))
     if scale != 1.0:
         print("WARNING: drawn at %.2fx, not 1:1 - something extends past the page (see the warning above)" % scale)

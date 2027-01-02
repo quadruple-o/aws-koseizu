@@ -2397,8 +2397,10 @@ def test_render_falls_back_to_another_cached_release(tmp_path, monkeypatch, caps
     capsys.readouterr()
     assert render.assets() == tuple(tmp_path / "31.0.0" / n for n in names)
     assert "rendering with the cached v31.0.0" in capsys.readouterr().out
+    (tmp_path / render.DRAWIO_VERSION / names[0]).write_bytes(b"cut off while it was written " * 10000)
+    assert render.assets() == tuple(tmp_path / "31.0.0" / n for n in names)      # never a pinned file with another hash
     for release in ("30.0.0", "31.0.0"):
-        (tmp_path / release / names[1]).write_bytes(b"")                # a stub is not a release: render online instead
+        (tmp_path / release / names[1]).write_bytes(b"404: Not Found")           # a stub is not a release: render online
     assert render.assets() is None
 
 
@@ -2453,7 +2455,10 @@ def test_pin_viewer_moves_to_the_newest_release_in_one_command(tmp_path, monkeyp
     assert all(hashlib.sha256(local.encode()).hexdigest() in after for _rel, local, _want in pv.render.ASSETS)
     got = json.loads(pv.REGISTRY.read_text(encoding="utf-8"))
     for category, name in (("storage", "s3_moon"), ("sub_resources", "s3_moon_rock")):
-        got["categories"][category]["shapes"].remove(name)                               # and nothing else was touched
+        shapes = got["categories"][category]["shapes"]
+        assert shapes == sorted(shapes)
+        shapes.remove(name)                                                              # and nothing else was touched
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["aws4-shapes.json", "render.py"]
     assert got.pop("generated_from") == "draw.io v99.1.0" and registry.pop("generated_from") and got == registry
 
 
@@ -2491,6 +2496,9 @@ def test_pin_viewer_says_when_a_pin_is_stale_and_when_draw_io_moved_on(tmp_path,
     assert pv.main([]) == 0
     said = capsys.readouterr().out
     assert "the pins are true" in said and "newest release: 99.1.0 - to move to it: python tools/pin_viewer.py --update" in said
+    assert pv.newer("33.0.10", "33.0.9") and not pv.newer("33.0.9", "33.0.9") and not pv.newer("32.9.9", "33.0.0")
+    monkeypatch.setattr(pv.render, "DRAWIO_VERSION", "99.2.0")                           # an early release, pinned by hand
+    assert pv.main([]) == 0 and "--update" not in capsys.readouterr().out
 
 
 @pytest.mark.skipif(not RENDER, reason="needs the viewer cache (AWSDIAGRAM_TEST_RENDER=1)")

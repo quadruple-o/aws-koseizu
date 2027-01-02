@@ -80,7 +80,15 @@ def get(url: str) -> bytes:
 
 
 def newest() -> str:
-    return json.loads(get(NEWEST))["tag_name"].lstrip("v")
+    try:
+        return json.loads(get(NEWEST))["tag_name"].lstrip("v")
+    except (ValueError, KeyError, TypeError) as e:
+        raise Problem("%s did not name a release: %r" % (NEWEST, e)) from e
+
+
+def newer(a: str, b: str) -> bool:
+    """Is release a newer than b? 33.0.10 is newer than 33.0.9."""
+    return [int(n) for n in re.findall(r"\d+", a)] > [int(n) for n in re.findall(r"\d+", b)]
 
 
 def download(version: str, dest: Path) -> dict[str, str]:
@@ -104,14 +112,17 @@ def pictures(viewer: Path, stencils: Path) -> dict[str, str]:
     with tempfile.TemporaryDirectory(prefix="awsdiagram-unpack-", ignore_cleanup_errors=True) as tmp:
         page = Path(tmp) / "unpack.html"
         page.write_text(UNPACK % (viewer.resolve().as_uri(), stencils.resolve().as_uri()), encoding="utf-8")
-        r = subprocess.run([render.find_chrome(), "--headless=new", "--disable-gpu", "--no-first-run",
-                            "--user-data-dir=%s" % (Path(tmp) / "profile"), "--allow-file-access-from-files",
-                            "--virtual-time-budget=20000", "--dump-dom", page.as_uri()],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        try:
+            r = subprocess.run([render.find_chrome(), "--headless=new", "--disable-gpu", "--no-first-run",
+                                "--user-data-dir=%s" % (Path(tmp) / "profile"), "--allow-file-access-from-files",
+                                "--virtual-time-budget=20000", "--dump-dom", page.as_uri()],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        except subprocess.TimeoutExpired as e:
+            raise Problem("the browser did not finish unpacking %s in %d s" % (stencils.name, e.timeout)) from e
     out = re.search(r'<pre id="out">(.+?)</pre>', r.stdout, re.S)
     if not out:
-        raise Problem("draw.io's own code did not unpack %s: the way it packs its stencils has changed\n%s"
-                      % (stencils.name, r.stderr[-400:]))
+        raise Problem("draw.io's own code did not unpack %s: the release is older than v32, or draw.io packs its stencils in "
+                      "another way now\n%s" % (stencils.name, r.stderr[-400:]))
     return {name.lower().replace(" ", "_"): drawing for name, drawing in json.loads(html.unescape(out.group(1))).items()}
 
 
@@ -174,8 +185,12 @@ def update(version: str) -> None:
         bisect.insort(registry["categories"][category]["shapes"], name)
     registry["generated_from"] = "draw.io v%s" % version
 
-    RENDER_PY.write_text(repin(RENDER_PY.read_text(encoding="utf-8"), version, hashes), encoding="utf-8", newline="\n")
-    REGISTRY.write_text(json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    texts = {RENDER_PY: repin(RENDER_PY.read_text(encoding="utf-8"), version, hashes),
+             REGISTRY: json.dumps(registry, ensure_ascii=False, indent=2) + "\n"}
+    for path, text in texts.items():                            # both are on disk before either is replaced
+        path.with_name(path.name + ".new").write_text(text, encoding="utf-8", newline="\n")
+    for path in texts:
+        path.with_name(path.name + ".new").replace(path)
     redrawn = sorted(n for n in set(old) & set(new) if old[n] != new[n])
     print("render.py: draw.io %s -> %s" % (before, version))
     print("new names, now in %s: %s" % (REGISTRY.name, ", ".join("%s (%s)" % kv for kv in added.items()) or "none"))
@@ -194,8 +209,8 @@ def check() -> int:
     stale = [rel for rel, _local, want in render.ASSETS if hashes[rel] != want]
     print("render.py draws with draw.io %s: %s" % (version, "STALE PIN for " + ", ".join(stale) if stale else "the pins are true"))
     latest = newest()
-    print("newest release: %s%s" % (latest, "" if latest == version else
-                                    " - to move to it: python tools/pin_viewer.py --update"))
+    print("newest release: %s%s" % (latest, " - to move to it: python tools/pin_viewer.py --update"
+                                    if newer(latest, version) else ""))
     return 1 if stale else 0
 
 

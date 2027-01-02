@@ -15,10 +15,10 @@ Why a page of our own - three obvious approaches do NOT work:
     never reach a server on localhost.
   * Playwright refuses file:// URLs.
 
-So: a tiny page that loads viewer-static.min.js and inlines the XML in a
-data-mxgraph attribute, served over http://127.0.0.1. The viewer script comes
-from viewer.diagrams.net unless build() is given local copies (render.py keeps
-them in a cache).
+So: a tiny page that inlines the XML in a data-mxgraph attribute and loads
+viewer-static.min.js and the stencils (stencils.min.js), served over
+http://127.0.0.1. Both scripts come from viewer.diagrams.net unless build() is
+given local copies (render.py keeps them in a cache).
 """
 
 from __future__ import annotations
