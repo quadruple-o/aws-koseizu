@@ -23,7 +23,8 @@ page, so two filled rectangles are put behind the cells - a near-white ring
 just outside the page and a white page. A script in the page finds the ring and
 moves the drawing until the page, or the corner of --crop, is at the window's
 top left, and reports the scale. --crop is drawn again at the higher resolution,
-not enlarged, in a window of its own size.
+not enlarged, in a window of its own size. What is too large for one window is
+drawn in bands, one Chrome run each (MAX_PIXELS).
 """
 
 from __future__ import annotations
@@ -57,17 +58,24 @@ CANDIDATES = [
     "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge",
 ]
 
-# The viewer fits the content to the window width but never enlarges past 1:1
-# (measured), so generous slack costs nothing but screenshot size. 34 px was
-# too little: narrow pages came out at 0.99x.
+# The viewer fits the content to the width it is given but never enlarges past
+# 1:1 (measured), so generous slack costs nothing. 34 px was too little: narrow
+# pages came out at 0.99x.
 WINDOW_PAD = 240
+# What the window needs beyond the picture: --window-size includes a browser
+# frame (Windows: 98 px of the height, 30 of the width, at any scale factor).
+WINDOW_FRAME = 160
+# The most device pixels one window may have. Chrome keeps what it has drawn in
+# 512 MB, 134 million pixels; past that it leaves tiles white and says nothing.
+MAX_PIXELS = 100_000_000
 # The ring: a filled rectangle FRAME_GAP canvas px wide around the page, in a
 # near-white the eye cannot tell from the background.
 FRAME_RGB = (254, 254, 254)
 FRAME_GAP = 2
-# Runs in the page once the viewer has drawn: moves canvas point (x, y) to the
-# window's top left, by whole device pixels, and leaves what render() has to
-# know in an element that --dump-dom prints.
+# Runs in the page once the viewer has drawn: moves canvas point (x, y), or what
+# is `skip` device pixels below it, to the window's top left, by whole device
+# pixels, and leaves what render() has to know in an element that --dump-dom
+# prints.
 PLACE = """
 window.addEventListener("load", function () {
   var said = {viewer: typeof GraphViewer !== "undefined"};
@@ -77,11 +85,11 @@ window.addEventListener("load", function () {
   if (ring) {
     var box = document.querySelector(".mxgraph"), dpr = window.devicePixelRatio, at = ring.getBoundingClientRect();
     said.scale = at.width / %(outer)d;
-    var px = function (v) { return -Math.round(v * dpr) / dpr + "px"; };
+    var px = function (v, skip) { return -(Math.round(v * dpr) + skip) / dpr + "px"; };
     document.documentElement.style.overflow = "hidden";
     box.style.position = "relative";
-    box.style.left = px(at.left + %(x)d * said.scale);
-    box.style.top = px(at.top + %(y)d * said.scale);
+    box.style.left = px(at.left + %(x)d * said.scale, 0);
+    box.style.top = px(at.top + %(y)d * said.scale, %(skip)d);
     said.view = [window.innerWidth * dpr, window.innerHeight * dpr];
   }
   var out = document.createElement("pre");
@@ -253,9 +261,9 @@ def with_frame(xml: str, w: int, h: int) -> str:
     return xml.replace(anchor, anchor + cells, 1)
 
 
-def cut(png: bytes, w: int, h: int) -> bytes:
-    """The top left w x h px of a PNG. Every PNG filter looks only left and up, so what lies right of the cut and below
-    it can be dropped without decoding a pixel."""
+def cut(png: bytes, w: int, h: int) -> tuple[bytes, int]:
+    """(the top left w x h px of a PNG as filtered rows, bytes per pixel). Every PNG filter looks only left and up, so
+    what lies right of the cut and below it can be dropped without decoding a pixel."""
     header, data = b"", []
     for kind, payload, _whole in chunks(png):
         if kind == b"IHDR":
@@ -269,9 +277,52 @@ def cut(png: bytes, w: int, h: int) -> bytes:
         raise SystemExit("the screenshot is %dx%d px, smaller than the %dx%d asked for" % (width, height, w, h))
     size = 3 if colour == 2 else 4                                  # bytes per pixel: RGB or RGBA
     raw, line = memoryview(zlib.decompress(b"".join(data))), 1 + width * size
-    rows = b"".join(raw[y * line:y * line + 1 + w * size] for y in range(h))
-    return (PNG_SIG + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, colour, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+    return b"".join(raw[y * line:y * line + 1 + w * size] for y in range(h)), size
+
+
+def stack(w: int, h: int, bands) -> bytes:
+    """One PNG, w x h px, of what cut() returned for the bands of a picture, top to bottom."""
+    squeeze, data, first = zlib.compressobj(9), [], None
+    for rows, size in bands:
+        if first is None:
+            first = size
+        elif size != first:
+            raise SystemExit("Chrome wrote one band as RGB and another as RGBA")
+        else:
+            # The first row was filtered with nothing above it; now it has the band before. Store it unfiltered.
+            top = bytearray(rows[:1 + w * size])
+            if top[0] in (1, 3, 4):                                 # Sub, Average, Paeth: with no row above, the left pixel
+                half = top[0] == 3
+                for i in range(1 + size, len(top)):
+                    top[i] = (top[i] + (top[i - size] >> half)) & 255
+            top[0] = 0
+            data.append(squeeze.compress(top))
+            rows = memoryview(rows)[len(top):]
+        data.append(squeeze.compress(rows))
+    data.append(squeeze.flush())
+    return (PNG_SIG + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, {3: 2, 4: 6}[first], 0, 0, 0))
+            + chunk(b"IDAT", b"".join(data)) + chunk(b"IEND", b""))
+
+
+def screenshot(page: Path, work: Path, w: int, h: int, dsf: int, time_budget: int, offline: bool) -> tuple[bytes, dict]:
+    """(PNG of a window that holds w x h CSS px, what PLACE said in the page)."""
+    raw = work / "raw.png"
+    raw.unlink(missing_ok=True)
+    cmd = [
+        find_chrome(), "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
+        "--user-data-dir=%s" % (work / "profile"),
+        "--force-device-scale-factor=%d" % dsf,
+        "--window-size=%d,%d" % (w + WINDOW_FRAME, h + WINDOW_FRAME),
+        "--virtual-time-budget=%d" % time_budget,
+    ]
+    if offline:
+        cmd.append("--allow-file-access-from-files")   # the page loads the viewer and stencils from file://
+    cmd += ["--dump-dom", "--screenshot=%s" % raw, page.as_uri()]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CHROME_TIMEOUT_S)
+    if r.returncode != 0 or not raw.exists():
+        raise SystemExit("Chrome failed (rc=%s):\n%s" % (r.returncode, r.stderr[-800:]))
+    said = re.findall(r'<pre id="awsdiagram"[^>]*>(.*?)</pre>', r.stdout, re.S)
+    return raw.read_bytes(), json.loads(said[-1]) if said else {}
 
 
 def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, local: tuple[Path, Path] | None = None,
@@ -284,47 +335,37 @@ def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, local: tu
     if out_of_page:
         print("WARNING: outside the page, render will be scaled down: " + ", ".join(out_of_page[:6]))
     x0, y0, x1, y1 = crop or (0, 0, w, h)
-    place = PLACE % {"hex": "#%02X%02X%02X" % FRAME_RGB, "rgb": "%d, *%d, *%d" % FRAME_RGB, "outer": w + 2 * FRAME_GAP,
-                     "x": FRAME_GAP + x0, "y": FRAME_GAP + y0}
+    band = MAX_PIXELS // ((x1 - x0 + WINDOW_FRAME) * dsf * dsf) - WINDOW_FRAME      # the height of one window, in CSS px
+    if band < 1:
+        raise SystemExit("%d px wide at %dx is more than Chrome can draw: lower --zoom or take a narrower --crop" % (x1 - x0, dsf))
+    viewer, stencils = local or (None, None)
+    bands, done, ph = [], 0, 1
     work = Path(tempfile.mkdtemp(prefix="awsdiagram-render-"))
     try:
         framed = work / "framed.drawio"
         framed.write_text(with_frame(xml, w, h), encoding="utf-8")
-        viewer, stencils = local or (None, None)
-        page = build(framed, work, viewer_src=viewer, stencils_src=stencils, width=w + WINDOW_PAD, script=place)
-        raw = work / "raw.png"
-        cmd = [
-            find_chrome(), "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
-            "--user-data-dir=%s" % (work / "profile"),
-            "--force-device-scale-factor=%d" % dsf,
-            "--window-size=%d,%d" % (x1 - x0 + WINDOW_PAD, y1 - y0 + WINDOW_PAD),
-            "--virtual-time-budget=%d" % time_budget,
-        ]
-        if local:
-            cmd.append("--allow-file-access-from-files")   # the page loads the viewer and stencils from file://
-        cmd += ["--dump-dom", "--screenshot=%s" % raw, page.as_uri()]
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CHROME_TIMEOUT_S)
-        if r.returncode != 0 or not raw.exists():
-            raise SystemExit("Chrome failed (rc=%s):\n%s" % (r.returncode, r.stderr[-800:]))
-        png = raw.read_bytes()
+        while done < ph:
+            place = PLACE % {"hex": "#%02X%02X%02X" % FRAME_RGB, "rgb": "%d, *%d, *%d" % FRAME_RGB, "skip": done,
+                             "outer": w + 2 * FRAME_GAP, "x": FRAME_GAP + x0, "y": FRAME_GAP + y0}
+            page = build(framed, work, viewer_src=viewer, stencils_src=stencils, width=w + WINDOW_PAD, script=place)
+            png, said = screenshot(page, work, x1 - x0, min(band, y1 - y0 - done // dsf), dsf, time_budget, bool(local))
+            if not said.get("viewer"):
+                raise SystemExit("The render is blank: the viewer script did not load within %d ms. No network "
+                                 "and no cache? Check %s, or pass --time-budget 30000 on a slow link."
+                                 % (time_budget, cache_dir()))
+            if "scale" not in said:
+                raise SystemExit("The viewer loaded but drew no page: %s"
+                                 % (", ".join(out_of_page[:4]) or "check that lint.py reports no E for this diagram"))
+            scale = 1.0 if abs(said["scale"] - 1) < 0.001 else said["scale"]
+            pw, ph = round((x1 - x0) * scale * dsf), round((y1 - y0) * scale * dsf)
+            rows = min(band * dsf, ph - done)
+            if pw > said["view"][0] or rows > said["view"][1]:
+                raise SystemExit("Chrome's window holds %dx%d px, the picture needs %dx%d" % (*said["view"], pw, rows))
+            bands.append(cut(png, pw, rows))
+            done += rows
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    said = re.findall(r'<pre id="awsdiagram"[^>]*>(.*?)</pre>', r.stdout, re.S)
-    said = json.loads(said[-1]) if said else {}
-    if not said.get("viewer"):
-        raise SystemExit("The render is blank: the viewer script did not load within %d ms. No network "
-                         "and no cache? Check %s, or pass --time-budget 30000 on a slow link."
-                         % (time_budget, cache_dir()))
-    if "scale" not in said:
-        raise SystemExit("The viewer loaded but drew no page: %s"
-                         % (", ".join(out_of_page[:4]) or "check that lint.py reports no E for this diagram"))
-    scale = said["scale"]
-    if abs(scale - 1) < 0.001:
-        scale = 1.0
-    pw, ph = round((x1 - x0) * scale * dsf), round((y1 - y0) * scale * dsf)
-    if pw > said["view"][0] or ph > said["view"][1]:
-        raise SystemExit("Chrome's window holds %dx%d px, the picture needs %dx%d" % (*said["view"], pw, ph))
-    return cut(png, pw, ph), pw, ph, scale
+    return stack(pw, ph, bands), pw, ph, scale
 
 
 def main() -> None:

@@ -2395,8 +2395,14 @@ def test_cut_drops_pixels_without_decoding_them(tmp_path, mode):
            + drawio_png.chunk(b"IDAT", zlib.compress(rows)) + drawio_png.chunk(b"IEND", b""))
     whole = Image.open(io.BytesIO(png))
     assert whole.tobytes() == b"".join(pixels)
-    got = Image.open(io.BytesIO(render.cut(png, 23, 11)))
+    got = Image.open(io.BytesIO(render.stack(23, 11, [render.cut(png, 23, 11)])))
     assert got.mode == mode and got.tobytes() == whole.crop((0, 0, 23, 11)).tobytes()
+    # a large picture comes in bands: the first row of each, whatever its filter, has lost the row it stood under
+    for kind in range(5):
+        line = pixels[kind]
+        band = (bytes([2]) + line if kind == 2 else filtered(kind, line, bytes(w * size))) + filtered(4, pixels[9], line)
+        got = Image.open(io.BytesIO(render.stack(w, h + 2, [render.cut(png, w, h), (band, size)])))
+        assert got.tobytes() == b"".join(pixels) + line + pixels[9], "filter %d" % kind
     with pytest.raises(SystemExit, match="smaller than"):
         render.cut(png, w + 1, h)
 
@@ -2411,9 +2417,34 @@ def test_render_puts_the_page_or_the_crop_at_the_top_left(tmp_path):
         assert r.returncode == 0 and "WARNING" not in r.stdout, r.stdout + r.stderr
     page, crop = (Image.open(tmp_path / (n + ".png")).convert("RGB") for n in ("page", "crop"))
     assert page.size == (2600, 1120) and crop.size == (240 * 6, 120 * 6)
+    # the ring just outside the page is not in the picture, so the page starts and ends where it should
+    edges = [page.crop(b) for b in ((0, 0, 2600, 1), (0, 1119, 2600, 1120), (0, 0, 1, 1120), (2599, 0, 2600, 1120))]
+    assert not [e for e in edges if (254, 254, 254) in [colour for _n, colour in e.getcolors(2600)]]
     want = page.crop(tuple(2 * v for v in box))
     off = lambda a: sum(ImageStat.Stat(ImageChops.difference(a, crop.resize(want.size, Image.BOX))).mean)  # noqa: E731
     assert off(want) < 6 and off(ImageChops.offset(want, 2, 0)) > 2 * off(want), "the crop is not where the page has it"
+
+
+@pytest.mark.skipif(not RENDER, reason="needs Chrome or Edge (AWSDIAGRAM_TEST_RENDER=1)")
+def test_render_draws_in_bands_what_is_too_large_for_one_window(tmp_path, monkeypatch):
+    """Past 134 million pixels Chrome leaves parts of a screenshot white and says nothing."""
+    import io
+    import render
+    from PIL import Image, ImageChops
+    assert render.MAX_PIXELS <= 0.8 * 512 * 1024 * 1024 / 4
+    src, runs, real = _tiny(tmp_path), [], render.screenshot
+    monkeypatch.setattr(render, "screenshot", lambda *a: runs.append(a[2:5]) or real(*a))
+    whole = render.render(src, local=render.assets())
+    assert len(runs) == 1
+    monkeypatch.setattr(render, "MAX_PIXELS", 2_000_000)
+    banded = render.render(src, local=render.assets())
+    assert len(runs) == 1 + 4 and banded[1:] == whole[1:]
+    assert all((w + render.WINDOW_FRAME) * (h + render.WINDOW_FRAME) * dsf * dsf <= 2_000_000 for w, h, dsf in runs[1:])
+    a, b = (Image.open(io.BytesIO(r[0])).convert("RGB") for r in (whole, banded))
+    far = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 40 else 0).histogram()[255]
+    assert far < 0.0005 * a.width * a.height, "%d pixels differ" % far        # antialiasing where raster tiles meet
+    with pytest.raises(SystemExit, match="more than Chrome can draw"):
+        render.render(src, 40, local=render.assets())
 
 
 @pytest.mark.skipif(not RENDER, reason="needs Chrome or Edge (AWSDIAGRAM_TEST_RENDER=1)")
