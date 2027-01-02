@@ -1,0 +1,41 @@
+name: drawio-update
+
+# Once a month, opens a pull request that moves render.py to the newest draw.io release (tools/viewer_pr.py).
+# draw.io releases several times a week, hence not more often. A person merges it, never this workflow.
+#
+# Token: GITHUB_TOKEN only, no PAT. Two things follow (docs/versioning.md):
+# - the repository has to let Actions open pull requests (Settings > Actions > General > Workflow permissions);
+# - the CI of the pull request waits until somebody presses "Approve workflows to run" in it.
+# The run fails, and GitHub mails the owner, when the update needs a person: an icon lost its picture, say.
+on:
+  schedule:
+    - cron: "23 0 1 * *"   # 09:23 JST on the 1st
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drawio-update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write        # push the branch drawio-update
+      pull-requests: write   # open the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      # Python's standard library and the runner's Chrome are all it needs
+      - name: Update, push, open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/viewer_pr.py

@@ -2501,6 +2501,47 @@ def test_pin_viewer_says_when_a_pin_is_stale_and_when_draw_io_moved_on(tmp_path,
     assert pv.main([]) == 0 and "--update" not in capsys.readouterr().out
 
 
+def _viewer_pr(tmp_path, monkeypatch, newest="99.1.0", waiting="[]"):
+    """tools/viewer_pr.py without network, git or gh; the commands it would run go into the list that is returned."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import viewer_pr as vp
+    ran = []
+
+    def run(*cmd):
+        ran.append(cmd)
+        return {"list": waiting, "create": "https://github.com/o/r/pull/41"}.get(cmd[2], "") if cmd[0] == "gh" else ""
+    monkeypatch.setattr(vp, "run", run)
+    monkeypatch.setattr(vp.pin_viewer, "newest", lambda: newest)
+    monkeypatch.setattr(vp.pin_viewer, "update", lambda version: ({"s3_moon": "storage"}, ["backup"]))
+    monkeypatch.setattr(vp.changelog, "DIR", tmp_path)
+    return vp, ran
+
+
+def test_viewer_pr_opens_one_pull_request_with_its_changelog_file(tmp_path, monkeypatch, capsys):
+    vp, ran = _viewer_pr(tmp_path, monkeypatch)
+    assert vp.main([]) == 0 and "opened https://github.com/o/r/pull/41" in capsys.readouterr().out
+    entries = vp.changelog.parse((tmp_path / "41.txt").read_text(encoding="utf-8"), "41.txt")
+    assert [kind for kind, _ in entries] == ["feature", "enhancement"]
+    assert "s3_moon" in entries[0][1] and "99.1.0" in entries[1][1]
+    first, last = [cmd for cmd in ran if "commit" in cmd]
+    assert "[skip ci]" in first and "--amend" in last and not any("[skip ci]" in word for word in last)
+    assert [cmd[1] for cmd in ran if cmd[1] in ("push", "pr")] == ["pr", "push", "pr", "push"]    # list, branch, create, file
+    create = next(cmd for cmd in ran if cmd[:3] == ("gh", "pr", "create"))
+    text = create[create.index("--body") + 1]
+    assert "Approve workflows to run" in text and "probe.py s3_moon backup" in text
+
+
+@pytest.mark.parametrize("newest, waiting, code, said", [
+    (None, "[]", 0, "the newest release is"),
+    ("99.1.0", '[{"url": "https://github.com/o/r/pull/40"}]', 0, "::warning::"),
+    ("99.1.0-rc; rm", "[]", 1, "::error::")])
+def test_viewer_pr_leaves_everything_alone_when_there_is_nothing_to_do(tmp_path, monkeypatch, capsys, newest, waiting, code, said):
+    import render
+    vp, ran = _viewer_pr(tmp_path, monkeypatch, newest or render.DRAWIO_VERSION, waiting)
+    assert vp.main([]) == code and said in capsys.readouterr().out
+    assert not [cmd for cmd in ran if cmd[:3] != ("gh", "pr", "list")] and not list(tmp_path.iterdir())
+
+
 @pytest.mark.skipif(not RENDER, reason="needs the viewer cache (AWSDIAGRAM_TEST_RENDER=1)")
 def test_pinned_stencils_are_all_in_the_registry():
     """save() only admits names from reference/aws4-shapes.json, so the registry

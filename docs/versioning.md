@@ -109,9 +109,19 @@ python tools/pin_viewer.py --update   # 最新の版に上げる（版を選ぶ�
 CI が新旧の両方で同梱の例を描いて比べます。例の見た目が変わる更新は様式の変更と同じ扱い（MAJOR）です。変わらなければ、
 アイコンが増えるときは MINOR、増えないときは PATCH です。
 
+この更新は、毎月 1 日に `drawio-update.yml` が行って PR を出します（`tools/viewer_pr.py`）。新しい版が無いときと、前の月の PR が
+まだ開いているときは何もしません。マージは人がします。すぐに作りたいときは `gh workflow run drawio-update.yml`。
+
+- PR の CI は、PR の画面で **「Approve workflows to run」** を押すと始まります。`GITHUB_TOKEN` で作った PR を GitHub がそう扱うためで、
+  PAT を置かない代わりの 1 手間です。
+- リポジトリの設定で、Actions に PR の作成を許しておきます（Settings → Actions → General → Workflow permissions の
+  「Allow GitHub Actions to create and approve pull requests」）。確認は
+  `gh api repos/quadruple-o/aws-koseizu/actions/permissions/workflow --jq .can_approve_pull_request_reviews`。
+- アイコンの絵が無くなる版などで更新を書けないときは、ワークフローが失敗し、理由が実行結果に出ます。
+
 ## リリースの手順
 
-1. draw.io の新しい版が出ていないか、`python tools/pin_viewer.py` で確かめる。出ていれば、先に別の PR で上げておく
+1. draw.io の更新 PR が開いていれば、先に片付ける。最新の版かどうかは `python tools/pin_viewer.py` で確かめられる
    （「依存パッケージの更新」）。
 2. リリース用のブランチで、まだリリースしていない変更を見て、上げる桁を決める。
 

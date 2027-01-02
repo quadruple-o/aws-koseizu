@@ -8,6 +8,8 @@ render.py draws every diagram with the viewer and the stencils of ONE draw.io
 release (DRAWIO_VERSION) and refuses a download whose hash differs, so that
 every machine draws the same pixels.
 
+tools/viewer_pr.py does this once a month and opens the pull request.
+
 --update writes the version and the hashes into render.py, and the icon names
 the release adds into reference/aws4-shapes.json, because save() rejects a name
 the registry does not have. A name is filed the way draw.io's own sidebar draws
@@ -164,7 +166,8 @@ def repin(source: str, version: str, hashes: dict[str, str]) -> str:
     return source
 
 
-def update(version: str) -> None:
+def update(version: str) -> tuple[dict[str, str], list[str]]:
+    """Move to `version`. Returns ({new name: category}, names whose drawing changed)."""
     before = render.DRAWIO_VERSION
     pinned = render.assets()
     if pinned is None or pinned[0].parent != render.release_dir():
@@ -200,6 +203,7 @@ def update(version: str) -> None:
         print("  - look at them: python skills/draw/scripts/probe.py %s -o probe.png\n"
               "    compare with the official package, and give those worth it a line in reference/icons.md" % " ".join([*added, *redrawn]))
     print("  - open a pull request: CI draws every example with both releases and shows what changed")
+    return added, redrawn
 
 
 def check() -> int:
