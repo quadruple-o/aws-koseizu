@@ -11,6 +11,31 @@
 `python tools/changelog.py release <版>` がここに節を足します（[.changelog/README.md](.changelog/README.md)）。
 まだリリースしていない変更は `python tools/changelog.py preview` で見られます。1.0.0 の節だけは手で書いたものです。
 
+## [3.0.0] - 2027-01-02
+
+Amazon API Gateway のアイコンの色が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドでき、桃色の API Gateway は lint が `service-colour` の警告で知らせます。既存の図を直すときは、依頼が求めないかぎり、アイコンの色も元のまま残します。
+
+### 互換性のない変更
+
+- Amazon API Gateway を、公式アイコンと同じ紫（`#8C4FFF`）で描きます。AWS の公式アイコン集では「Networking & Content Delivery」に入っています。前の版は EventBridge や SQS と同じ桃色（`#E7157B`）でした。作例ページのサーバーレス API の図も新しい色にしました。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+
+### 追加
+
+- lint に検査を 3 つ足しました。`service-colour` は公式アイコンと違う色で描いたサービス（CloudFront の隣で紫になった AWS WAF など）、`stencil-empty` は名前だけあって絵の無いステンシル（`iam`、`kms`、`iam_role` など 16 個。塗りつぶしの四角だけになる）、`zone-outside-vpc` は VPC の境界線上や外にあるのに AZ を書いたアイコン（internet gateway や Amazon S3 の `(2AZ)`）を報告します。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+- 新しい AWS アイコンを 13 個使えるようにしました。S3 Files、AWS Managed Microsoft AD、AWS Interconnect、AWS FinOps Agent、AWS Elemental Inference、AWS Sustainability、AWS Console Mobile Application などです。（[#8](https://github.com/quadruple-o/aws-koseizu/pull/8)）
+
+### 変更
+
+- `label-too-close` は、上下に詰まって 1 つの名前に読める 2 つのラベルも報告します。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+- 大規模な環境の概要図には、1 つしか無いリソース（シークレットなど）の名前も書きません。名前は、描き終えたときの説明に載せます。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+- 描画に使う draw.io を 31.4.1 から 33.0.9 に上げました。これによる図の見た目の違いはありません。更新したあと最初に図を描くときに、新しいファイル（約 9 MB）をダウンロードします。（[#8](https://github.com/quadruple-o/aws-koseizu/pull/8)）
+
+### 修正
+
+- CloudFormation や CDK から既存環境を描くよう頼むと、対応していないと答えたあとに、Claude が代わりの Mermaid の図を描いて返すことがありました。スキルは Terraform と要件のどちらで進めるかを尋ね、Claude には代わりの図を描かずにその質問を伝えるよう頼みます。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+- ほかのサービスの色の案内も、公式のアイコンに合わせて直しました。AWS DMS はデータベースの色（`#C925D1`）です。AWS Lake Formation、Amazon SES、Amazon Connect の色も案内に加えました。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+- lint の助言のうち、そのとおりに直しても警告が残った 2 つを直しました。`loose-box` は、サブネットの枠を狭める幅を、名前に線が重ならず標準の幅（600 px）も割らない数字で示します。`arrowhead-off-centre` は、同じ面に複数の矢印が入るとき、面の中心で束ねるよう案内します。（[#7](https://github.com/quadruple-o/aws-koseizu/pull/7)）
+
 ## [2.0.0] - 2026-12-31
 
 図の様式が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が新しい様式を求めないかぎり、階層の名前（「application」「data」）も含めて、その図の描き方を保ちます。`az=` も `label=` も渡さない `subnet()` は前の版と同じ名前を付け、ビルドがそのことを NOTE で知らせます。
@@ -62,5 +87,6 @@
 - 同梱の例 8 本: マルチ AZ の VPC、Amazon EKS、大きな既存環境の概要、サーバーレス、ハイブリッド接続、マルチリージョン DR、
   クロスアカウント CI/CD、Bedrock AgentCore。図は [docs/gallery.md](docs/gallery.md) で見られる。
 
+[3.0.0]: https://github.com/quadruple-o/aws-koseizu/compare/v2.0.0...v3.0.0
 [2.0.0]: https://github.com/quadruple-o/aws-koseizu/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/quadruple-o/aws-koseizu/releases/tag/v1.0.0
