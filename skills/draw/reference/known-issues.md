@@ -118,7 +118,7 @@ every build, so the `.drawio.png` is the only file a diagram ships as.
 ## Rasterising the reference PDFs
 
 `pdftoppm` (poppler) may not be available. `pypdfium2` is a self-contained
-wheel:
+wheel; `to_pil()` needs Pillow beside it:
 
 ```python
 import pypdfium2 as pdfium

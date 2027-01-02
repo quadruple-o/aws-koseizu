@@ -202,6 +202,7 @@ lists the names:
 
 ```bash
 curl -sL -o ref.pdf "https://d1.awsstatic.com/architecture-diagrams/ArchitectureDiagrams/<name>.pdf"
+pip install pypdfium2 pillow
 python3 -c "import pypdfium2 as p; p.PdfDocument('ref.pdf')[0].render(scale=2.2).to_pil().save('ref.png')"
 ```
 
