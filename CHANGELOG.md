@@ -11,6 +11,13 @@
 `python tools/changelog.py release <版>` がここに節を足します（[.changelog/README.md](.changelog/README.md)）。
 まだリリースしていない変更は `python tools/changelog.py preview` で見られます。1.0.0 の節だけは手で書いたものです。
 
+## [3.1.0] - 2027-01-02
+
+### 変更
+
+- Pillow のインストールが要らなくなりました。必要なのは Python 3.11 以上と、Chrome または Edge だけです。描かれる図は変わりません。（[#12](https://github.com/quadruple-o/aws-koseizu/pull/12)）
+- `render.py --crop` は、拡大した大きさで描き直します。引き伸ばした画像だった前の版より、細部がはっきり見えます。（[#12](https://github.com/quadruple-o/aws-koseizu/pull/12)）
+
 ## [3.0.0] - 2027-01-02
 
 Amazon API Gateway のアイコンの色が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドでき、桃色の API Gateway は lint が `service-colour` の警告で知らせます。既存の図を直すときは、依頼が求めないかぎり、アイコンの色も元のまま残します。
@@ -87,6 +94,7 @@ Amazon API Gateway のアイコンの色が変わるので MAJOR です。前の
 - 同梱の例 8 本: マルチ AZ の VPC、Amazon EKS、大きな既存環境の概要、サーバーレス、ハイブリッド接続、マルチリージョン DR、
   クロスアカウント CI/CD、Bedrock AgentCore。図は [docs/gallery.md](docs/gallery.md) で見られる。
 
+[3.1.0]: https://github.com/quadruple-o/aws-koseizu/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/quadruple-o/aws-koseizu/compare/v2.0.0...v3.0.0
 [2.0.0]: https://github.com/quadruple-o/aws-koseizu/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/quadruple-o/aws-koseizu/releases/tag/v1.0.0
