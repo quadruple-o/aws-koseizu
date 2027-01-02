@@ -29,13 +29,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false   # the next step runs new draw.io code; no token within its reach
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.13"
 
       # Python's standard library and the runner's Chrome are all it needs
-      - name: Update, push, open the pull request
+      - name: Update, without a token
+        run: python tools/viewer_pr.py update "$RUNNER_TEMP/moved.json"
+
+      - name: Push the branch, open the pull request
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python tools/viewer_pr.py
+        run: |
+          gh auth setup-git
+          python tools/viewer_pr.py publish "$RUNNER_TEMP/moved.json"

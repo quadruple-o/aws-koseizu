@@ -1,9 +1,10 @@
 """Open the pull request that moves render.py to the newest draw.io release.
 
-    python tools/viewer_pr.py             # update, push the branch, open the pull request
-    python tools/viewer_pr.py --dry-run   # update the working tree and print what the pull request would say
+    python tools/viewer_pr.py update moved.json    # update the working tree; say in moved.json what changed
+    python tools/viewer_pr.py publish moved.json   # push the branch, open the pull request
 
-.github/workflows/drawio-update.yml runs this once a month. The update itself is tools/pin_viewer.py; nobody
+.github/workflows/drawio-update.yml runs this once a month, in two steps because the update runs the code of a
+draw.io release nobody has looked at yet, in a browser that may read local files: that step has no token. The update itself is tools/pin_viewer.py; nobody
 merges the pull request but a person. Nothing happens when render.py already draws with the newest release, or
 while an earlier pull request of this script is open: what somebody added to it by hand is never overwritten.
 
@@ -12,7 +13,7 @@ run". The number that names the .changelog file is known only once the pull requ
 pushed twice. The first commit says [skip ci], so that there is one run to approve and not two; the second push
 replaces that commit, because on main the words would skip the CI of the merge.
 
-Needs gh with a token that may push and open pull requests. Exit code 1 if nothing could be written.
+`publish` needs gh with a token that may push and open pull requests. Exit code 1 if something went wrong.
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github
 def run(*cmd: str) -> str:
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
-        raise pin_viewer.Problem("%s failed: %s" % (" ".join(cmd[:3]), (r.stderr or r.stdout).strip()[-600:]))
+        raise pin_viewer.Problem("%s failed: %s" % (" ".join(cmd)[:160], (r.stderr or r.stdout).strip()[-600:]))
     return r.stdout.strip()
 
 
@@ -89,27 +90,37 @@ def open_pull_request(before: str, version: str, added: dict[str, str], redrawn:
     return url
 
 
+def update(moved: Path) -> None:
+    before, version = pin_viewer.render.DRAWIO_VERSION, pin_viewer.newest()
+    if not re.fullmatch(r"\d+(\.\d+)+", version):
+        raise pin_viewer.Problem("draw.io's newest release has a name this script does not expect: %r" % version)
+    if not pin_viewer.newer(version, before):
+        print("render.py draws with draw.io %s; the newest release is %s" % (before, version))
+        return
+    added, redrawn = pin_viewer.update(version)
+    moved.write_text(json.dumps([before, version, added, redrawn]), encoding="utf-8")
+    print("\n%s\n\n%s" % (notes(before, version, added), body(before, version, added, redrawn)))
+
+
+def publish(moved: Path) -> None:
+    if not moved.exists():
+        print("nothing to publish")
+        return
+    change = json.loads(moved.read_text(encoding="utf-8"))
+    waiting = json.loads(run("gh", "pr", "list", "--head", BRANCH, "--state", "open", "--json", "url"))
+    if waiting:
+        print("::warning::draw.io %s is out, but %s is still open: merge or close it" % (change[1], waiting[0]["url"]))
+        return
+    print("opened " + open_pull_request(*change))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--dry-run", action="store_true", help="update the working tree and print the texts; push and open nothing")
+    ap.add_argument("step", choices=["update", "publish"])
+    ap.add_argument("moved", type=Path, help="the file that hands the change from one step to the other")
     ns = ap.parse_args(argv)
     try:
-        before, version = pin_viewer.render.DRAWIO_VERSION, pin_viewer.newest()
-        if not re.fullmatch(r"\d+(\.\d+)+", version):
-            raise pin_viewer.Problem("draw.io's newest release has a name this script does not expect: %r" % version)
-        if not pin_viewer.newer(version, before):
-            print("render.py draws with draw.io %s; the newest release is %s" % (before, version))
-            return 0
-        if not ns.dry_run:
-            waiting = json.loads(run("gh", "pr", "list", "--head", BRANCH, "--state", "open", "--json", "url"))
-            if waiting:
-                print("::warning::draw.io %s is out, but %s is still open: merge or close it" % (version, waiting[0]["url"]))
-                return 0
-        added, redrawn = pin_viewer.update(version)
-        if ns.dry_run:
-            print("\n%s\n\n%s" % (notes(before, version, added), body(before, version, added, redrawn)))
-        else:
-            print("opened " + open_pull_request(before, version, added, redrawn))
+        {"update": update, "publish": publish}[ns.step](ns.moved)
     except pin_viewer.Problem as e:
         print("::error::" + str(e).replace("%", "%25").replace("\n", "%0A"))
         return 1

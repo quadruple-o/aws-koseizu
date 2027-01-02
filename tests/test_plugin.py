@@ -2519,7 +2519,9 @@ def _viewer_pr(tmp_path, monkeypatch, newest="99.1.0", waiting="[]"):
 
 def test_viewer_pr_opens_one_pull_request_with_its_changelog_file(tmp_path, monkeypatch, capsys):
     vp, ran = _viewer_pr(tmp_path, monkeypatch)
-    assert vp.main([]) == 0 and "opened https://github.com/o/r/pull/41" in capsys.readouterr().out
+    moved = tmp_path / "moved.json"
+    assert vp.main(["update", str(moved)]) == 0 and not ran                    # no git, no gh: this step has no token
+    assert vp.main(["publish", str(moved)]) == 0 and "opened https://github.com/o/r/pull/41" in capsys.readouterr().out
     entries = vp.changelog.parse((tmp_path / "41.txt").read_text(encoding="utf-8"), "41.txt")
     assert [kind for kind, _ in entries] == ["feature", "enhancement"]
     assert "s3_moon" in entries[0][1] and "99.1.0" in entries[1][1]
@@ -2538,8 +2540,10 @@ def test_viewer_pr_opens_one_pull_request_with_its_changelog_file(tmp_path, monk
 def test_viewer_pr_leaves_everything_alone_when_there_is_nothing_to_do(tmp_path, monkeypatch, capsys, newest, waiting, code, said):
     import render
     vp, ran = _viewer_pr(tmp_path, monkeypatch, newest or render.DRAWIO_VERSION, waiting)
-    assert vp.main([]) == code and said in capsys.readouterr().out
-    assert not [cmd for cmd in ran if cmd[:3] != ("gh", "pr", "list")] and not list(tmp_path.iterdir())
+    moved = tmp_path / "moved.json"
+    assert vp.main(["update", str(moved)]) == code and vp.main(["publish", str(moved)]) == 0
+    assert said in capsys.readouterr().out
+    assert not [cmd for cmd in ran if cmd[:3] != ("gh", "pr", "list")] and not list(tmp_path.glob("*.txt"))
 
 
 @pytest.mark.skipif(not RENDER, reason="needs the viewer cache (AWSDIAGRAM_TEST_RENDER=1)")
