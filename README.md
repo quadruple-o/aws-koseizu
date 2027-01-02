@@ -18,7 +18,7 @@ Claude Code のプラグイン aws-koseizu をインストールしてくださ�
 
 1. `claude plugin marketplace add quadruple-o/aws-koseizu` を実行する
 2. `claude plugin install aws-koseizu@aws-koseizu` を実行する
-3. Python 3.11 以上、Pillow 13.0.0 以上、Chrome または Edge があるかを確認し、足りないものを教える
+3. Python 3.11 以上と、Chrome または Edge があるかを確認し、足りないものを教える
 ```
 
 ### /plugin で入れる
@@ -35,7 +35,6 @@ Claude Code で次の 2 つを順に実行してください。
 ### 必要なもの
 
 - Python 3.11 以上
-- Pillow 13.0.0 以上（`pip install "pillow>=13.0.0"`）
 - Chrome または Edge
 - Claude Haiku 5.5 を使えるアカウント
 

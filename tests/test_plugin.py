@@ -45,6 +45,8 @@ def _py(*args, cwd=None, timeout=300, as_shipped=False) -> subprocess.CompletedP
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     if as_shipped:
         env["AWSDIAGRAM_PLAIN"] = ""      # the example's own plain=True decides
+    if Path(args[0]).parent == SCRIPTS:
+        env["PYTHONPATH"] = str(ROOT / "tests" / "fixtures" / "no-pillow")
     return subprocess.run([sys.executable, *map(str, args)], cwd=cwd, env=env,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
@@ -2354,13 +2356,73 @@ def test_the_description_fits_the_skill_listing():
     assert len(description) <= 1536, len(description)
 
 
-def test_docs_state_the_same_pillow_floor_as_requirements():
-    """SKILL.md, the README and docs/versioning.md each tell the reader which
-    Pillow to install; skills/draw/scripts/requirements.txt is the one pip reads."""
-    floor = re.search(r"^pillow>=(\S+)", (SCRIPTS / "requirements.txt").read_text(encoding="utf-8"), re.M).group(1)
-    for doc in (SKILL / "SKILL.md", ROOT / "README.md", ROOT / "docs" / "versioning.md"):
-        stated = set(re.findall(r"pillow>=([0-9][0-9.]*[0-9])", doc.read_text(encoding="utf-8")))
-        assert stated == {floor}, "%s says pillow>=%s, requirements.txt says %s" % (doc.name, sorted(stated), floor)
+def test_the_skill_needs_nothing_from_pypi():
+    """A user installs Python and a browser, nothing with pip. Pillow is for two options nobody needs for a diagram."""
+    import ast
+    optional = {("render.py", "PIL"), ("drawio_png.py", "PIL")}          # --quantize, --trim
+    own = {p.stem for p in SCRIPTS.glob("*.py")}
+    for script in SCRIPTS.glob("*.py"):
+        for node in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module] if isinstance(node, ast.ImportFrom) else []
+            for top in {n.split(".")[0] for n in names}:
+                assert top in sys.stdlib_module_names or top in own or (script.name, top) in optional, (script.name, top)
+    for doc in (SKILL / "SKILL.md", ROOT / "README.md"):
+        assert not re.search(r"pillow|pip install", doc.read_text(encoding="utf-8"), re.I), doc.name
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA"])
+def test_cut_drops_pixels_without_decoding_them(tmp_path, mode):
+    """Chrome's screenshot is cut to the page byte by byte; every PNG filter has to survive that."""
+    import io
+    import random
+    import struct
+    import zlib
+    import render
+    from PIL import Image
+    w, h, size = 40, 15, len(mode)
+    pixels = [bytes(random.Random(y).randrange(256) for _ in range(w * size)) for y in range(h)]
+
+    def filtered(kind, line, above):
+        out = bytearray([kind])
+        for i, v in enumerate(line):
+            left, up, corner = (line[i - size], above[i], above[i - size]) if i >= size else (0, above[i], 0)
+            near = min((left, up, corner), key=lambda c: abs(left + up - corner - c))        # Paeth; ties in this order
+            out.append((v - (0, left, up, (left + up) // 2, near)[kind]) & 255)
+        return bytes(out)
+    rows = b"".join(filtered(y % 5, pixels[y], pixels[y - 1] if y else bytes(w * size)) for y in range(h))
+    png = (drawio_png.PNG_SIG + drawio_png.chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, {3: 2, 4: 6}[size], 0, 0, 0))
+           + drawio_png.chunk(b"IDAT", zlib.compress(rows)) + drawio_png.chunk(b"IEND", b""))
+    whole = Image.open(io.BytesIO(png))
+    assert whole.tobytes() == b"".join(pixels)
+    got = Image.open(io.BytesIO(render.cut(png, 23, 11)))
+    assert got.mode == mode and got.tobytes() == whole.crop((0, 0, 23, 11)).tobytes()
+    with pytest.raises(SystemExit, match="smaller than"):
+        render.cut(png, w + 1, h)
+
+
+@pytest.mark.skipif(not RENDER, reason="needs Chrome or Edge (AWSDIAGRAM_TEST_RENDER=1)")
+def test_render_puts_the_page_or_the_crop_at_the_top_left(tmp_path):
+    from PIL import Image, ImageChops, ImageStat
+    src = _tiny(tmp_path)
+    box = (180, 300, 420, 420)
+    for name, args in (("page", ()), ("crop", ("--crop", "%d,%d,%d,%d" % box, "--zoom", "3"))):
+        r = _py(SCRIPTS / "render.py", src, "-o", tmp_path / (name + ".png"), *args)
+        assert r.returncode == 0 and "WARNING" not in r.stdout, r.stdout + r.stderr
+    page, crop = (Image.open(tmp_path / (n + ".png")).convert("RGB") for n in ("page", "crop"))
+    assert page.size == (2600, 1120) and crop.size == (240 * 6, 120 * 6)
+    want = page.crop(tuple(2 * v for v in box))
+    off = lambda a: sum(ImageStat.Stat(ImageChops.difference(a, crop.resize(want.size, Image.BOX))).mean)  # noqa: E731
+    assert off(want) < 6 and off(ImageChops.offset(want, 2, 0)) > 2 * off(want), "the crop is not where the page has it"
+
+
+@pytest.mark.skipif(not RENDER, reason="needs Chrome or Edge (AWSDIAGRAM_TEST_RENDER=1)")
+def test_render_says_when_the_viewer_did_not_load(tmp_path):
+    import render
+    broken = tmp_path / "broken.js"
+    broken.write_text("// not the viewer", encoding="utf-8")
+    with pytest.raises(SystemExit, match="viewer script did not load"):
+        render.render(_tiny(tmp_path), local=(broken, broken))
 
 
 # ------------------------------------------------------------------ the pinned draw.io release
@@ -2516,7 +2578,7 @@ def test_pinned_stencils_are_all_in_the_registry():
 
 def test_build_check_reports_the_environment():
     r = _py(SCRIPTS / "build.py", "--check")
-    assert "python" in r.stdout and "pillow" in r.stdout and "browser" in r.stdout, r.stdout + r.stderr
+    assert "python" in r.stdout and "browser" in r.stdout and "pillow" not in r.stdout.lower(), r.stdout + r.stderr
     assert r.stdout.strip().splitlines()[-1].startswith("ready" if r.returncode == 0 else "NOT READY")
     r = _py(SCRIPTS / "build.py")
     assert r.returncode == 2 and "--check" in r.stderr

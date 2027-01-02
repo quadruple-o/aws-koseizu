@@ -8,11 +8,11 @@ The input is the .drawio.png that build.py ships (the diagram is inside it) or a
 plain .drawio. build.py renders the whole diagram itself; this is for the crops.
 
 About 5 s. Safe to run from several agents at once: every call gets its own
-temp directory and its own Chrome profile.
+temp directory and its own Chrome profile. Needs nothing but Python and Chrome.
 
 How it works: build the same viewer page preview.py serves, open it from
-file:// in headless Chrome sized to the page, screenshot at 2x, cut out exactly
-the page. The viewer (viewer-static.min.js) and draw.io's stencils
+file:// in headless Chrome sized to the page, screenshot at 2x, cut off what is
+right of the page and below it. The viewer (viewer-static.min.js) and draw.io's stencils
 (stencils.min.js) are downloaded once into a cache (~/.cache/awsdiagram,
 override with AWSDIAGRAM_CACHE) and used from there, so renders work offline
 and look the same run after run. Without a cache and without network the
@@ -20,27 +20,31 @@ script says so instead of handing back a white image.
 
 Locating the page: the viewer fits the *content bounds* to the window, not the
 page, so two filled rectangles are put behind the cells - a near-white ring
-just outside the page and a white page. The ring is found again in the
-screenshot, which gives the page origin and scale exactly; it never touches
-content, so the output is the page and nothing else, and --crop can take
-canvas coordinates.
+just outside the page and a white page. A script in the page finds the ring and
+moves the drawing until the page, or the corner of --crop, is at the window's
+top left, and reports the scale. --crop is drawn again at the higher resolution,
+not enlarged, in a window of its own size.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import io
+import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import urllib.request
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from drawio_png import read_xml  # noqa: E402
+from drawio_png import PNG_SIG, chunk, chunks, read_xml  # noqa: E402
 from preview import build  # noqa: E402
 
 # Where a Chrome-family browser usually lives. Override with AWSDIAGRAM_CHROME.
@@ -61,9 +65,32 @@ WINDOW_PAD = 240
 # near-white the eye cannot tell from the background.
 FRAME_RGB = (254, 254, 254)
 FRAME_GAP = 2
-# A ring edge is an unbroken run of at least this many exact-colour device
-# pixels; no diagram content produces one.
-FRAME_MIN_RUN = 100
+# Runs in the page once the viewer has drawn: moves canvas point (x, y) to the
+# window's top left, by whole device pixels, and leaves what render() has to
+# know in an element that --dump-dom prints.
+PLACE = """
+window.addEventListener("load", function () {
+  var said = {viewer: typeof GraphViewer !== "undefined"};
+  var ring = Array.prototype.find.call(document.querySelectorAll("svg rect"), function (r) {
+    return /^(%(hex)s|rgb\\(%(rgb)s\\))$/i.test(r.getAttribute("fill") || "");
+  });
+  if (ring) {
+    var box = document.querySelector(".mxgraph"), dpr = window.devicePixelRatio, at = ring.getBoundingClientRect();
+    said.scale = at.width / %(outer)d;
+    var px = function (v) { return -Math.round(v * dpr) / dpr + "px"; };
+    document.documentElement.style.overflow = "hidden";
+    box.style.position = "relative";
+    box.style.left = px(at.left + %(x)d * said.scale);
+    box.style.top = px(at.top + %(y)d * said.scale);
+    said.view = [window.innerWidth * dpr, window.innerHeight * dpr];
+  }
+  var out = document.createElement("pre");
+  out.id = "awsdiagram";
+  out.style.display = "none";
+  out.textContent = JSON.stringify(said);
+  document.body.appendChild(out);
+});
+"""
 # Headless Chrome stops waiting for scripts after this much virtual time (ms).
 # Cached assets load instantly; a cold fetch of the 9 MB viewer + stencils
 # over a slow link may need more - pass --time-budget.
@@ -226,85 +253,78 @@ def with_frame(xml: str, w: int, h: int) -> str:
     return xml.replace(anchor, anchor + cells, 1)
 
 
-def find_frame(im, w: int, h: int, dsf: int, out_of_page: list[str], time_budget: int = TIME_BUDGET_MS):
-    """Locate the ring: returns (origin_x, origin_y, scale) in device px."""
-    px = im.load()
-    W, H = im.size
-
-    def longest_run(coords) -> int:
-        best = run = 0
-        for p in coords:
-            run = run + 1 if p == FRAME_RGB else 0
-            best = max(best, run)
-        return best
-
-    def row_run(y):
-        return longest_run(px[x, y] for x in range(W))
-
-    def col_run(x):
-        return longest_run(px[x, y] for y in range(H))
-
-    # Scanning inwards from each side meets the ring before anything else.
-    top = next((y for y in range(H) if row_run(y) >= FRAME_MIN_RUN), None)
-    bottom = next((y for y in range(H - 1, -1, -1) if row_run(y) >= FRAME_MIN_RUN), None)
-    left = next((x for x in range(W) if col_run(x) >= FRAME_MIN_RUN), None)
-    right = next((x for x in range(W - 1, -1, -1) if col_run(x) >= FRAME_MIN_RUN), None)
-    if None in (top, bottom, left, right):
-        from PIL import Image, ImageChops
-        if ImageChops.difference(im, Image.new("RGB", im.size, (255, 255, 255))).getbbox() is None:
-            raise SystemExit("The render is blank: the viewer script did not load within %d ms. No network "
-                             "and no cache? Check %s, or pass --time-budget 30000 on a slow link."
-                             % (time_budget, cache_dir()))
-        raise SystemExit("The render has content but the page outline was not found - something sits far "
-                         "outside the page and the viewer shrank it: %s"
-                         % (", ".join(out_of_page[:4]) or "check edge waypoints and very long labels"))
-    outer = w + 2 * FRAME_GAP
-    scale = (right - left + 1) / float(dsf) / outer
-    if abs(scale - 1) < 0.01:
-        scale = 1.0     # the fit is capped at 1:1, so anything this close is 1
-    inset = FRAME_GAP * dsf * scale
-    return left + inset, top + inset, scale
+def cut(png: bytes, w: int, h: int) -> bytes:
+    """The top left w x h px of a PNG. Every PNG filter looks only left and up, so what lies right of the cut and below
+    it can be dropped without decoding a pixel."""
+    header, data = b"", []
+    for kind, payload, _whole in chunks(png):
+        if kind == b"IHDR":
+            header = payload
+        elif kind == b"IDAT":
+            data.append(payload)
+    width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", header)
+    if depth != 8 or colour not in (2, 6) or interlace:
+        raise SystemExit("Chrome wrote a PNG this script cannot cut (bit depth %d, colour type %d)" % (depth, colour))
+    if w > width or h > height:
+        raise SystemExit("the screenshot is %dx%d px, smaller than the %dx%d asked for" % (width, height, w, h))
+    size = 3 if colour == 2 else 4                                  # bytes per pixel: RGB or RGBA
+    raw, line = memoryview(zlib.decompress(b"".join(data))), 1 + width * size
+    rows = b"".join(raw[y * line:y * line + 1 + w * size] for y in range(h))
+    return (PNG_SIG + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, colour, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
-def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, local: tuple[Path, Path] | None = None):
-    """Return (PIL image of exactly the page, scale it was drawn at). `local` is
-    what assets() found; None renders online."""
-    from PIL import Image
-
+def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, local: tuple[Path, Path] | None = None,
+           crop: tuple[int, int, int, int] | None = None) -> tuple[bytes, int, int, float]:
+    """(PNG of exactly the page, its width and height in px, the scale it was drawn at). `local` is what assets()
+    found; None renders online. `crop` is x0, y0, x1, y1 in canvas px: only that region."""
     xml = read_xml(src)
     w, h = canvas_size(xml)
     out_of_page = overflow(xml, w, h)
     if out_of_page:
         print("WARNING: outside the page, render will be scaled down: " + ", ".join(out_of_page[:6]))
+    x0, y0, x1, y1 = crop or (0, 0, w, h)
+    place = PLACE % {"hex": "#%02X%02X%02X" % FRAME_RGB, "rgb": "%d, *%d, *%d" % FRAME_RGB, "outer": w + 2 * FRAME_GAP,
+                     "x": FRAME_GAP + x0, "y": FRAME_GAP + y0}
     work = Path(tempfile.mkdtemp(prefix="awsdiagram-render-"))
     try:
         framed = work / "framed.drawio"
         framed.write_text(with_frame(xml, w, h), encoding="utf-8")
-        if local:
-            page = build(framed, work, viewer_src=local[0], stencils_src=local[1])
-        else:
-            page = build(framed, work)
+        viewer, stencils = local or (None, None)
+        page = build(framed, work, viewer_src=viewer, stencils_src=stencils, width=w + WINDOW_PAD, script=place)
         raw = work / "raw.png"
         cmd = [
             find_chrome(), "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
             "--user-data-dir=%s" % (work / "profile"),
             "--force-device-scale-factor=%d" % dsf,
-            "--window-size=%d,%d" % (w + WINDOW_PAD, h + WINDOW_PAD),
+            "--window-size=%d,%d" % (x1 - x0 + WINDOW_PAD, y1 - y0 + WINDOW_PAD),
             "--virtual-time-budget=%d" % time_budget,
         ]
         if local:
             cmd.append("--allow-file-access-from-files")   # the page loads the viewer and stencils from file://
-        cmd += ["--screenshot=%s" % raw, page.as_uri()]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=CHROME_TIMEOUT_S)
+        cmd += ["--dump-dom", "--screenshot=%s" % raw, page.as_uri()]
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CHROME_TIMEOUT_S)
         if r.returncode != 0 or not raw.exists():
             raise SystemExit("Chrome failed (rc=%s):\n%s" % (r.returncode, r.stderr[-800:]))
-        im = Image.open(raw).convert("RGB")
-        im.load()
+        png = raw.read_bytes()
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    ox, oy, scale = find_frame(im, w, h, dsf, out_of_page, time_budget)
-    canvas = im.crop((round(ox), round(oy), round(ox + w * dsf * scale), round(oy + h * dsf * scale)))
-    return canvas, scale
+    said = re.findall(r'<pre id="awsdiagram"[^>]*>(.*?)</pre>', r.stdout, re.S)
+    said = json.loads(said[-1]) if said else {}
+    if not said.get("viewer"):
+        raise SystemExit("The render is blank: the viewer script did not load within %d ms. No network "
+                         "and no cache? Check %s, or pass --time-budget 30000 on a slow link."
+                         % (time_budget, cache_dir()))
+    if "scale" not in said:
+        raise SystemExit("The viewer loaded but drew no page: %s"
+                         % (", ".join(out_of_page[:4]) or "check that lint.py reports no E for this diagram"))
+    scale = said["scale"]
+    if abs(scale - 1) < 0.001:
+        scale = 1.0
+    pw, ph = round((x1 - x0) * scale * dsf), round((y1 - y0) * scale * dsf)
+    if pw > said["view"][0] or ph > said["view"][1]:
+        raise SystemExit("Chrome's window holds %dx%d px, the picture needs %dx%d" % (*said["view"], pw, ph))
+    return cut(png, pw, ph), pw, ph, scale
 
 
 def main() -> None:
@@ -315,7 +335,7 @@ def main() -> None:
     ap.add_argument("--crop", help="x0,y0,x1,y1 in canvas coordinates; writes only that region")
     ap.add_argument("--zoom", type=int, default=3, help="magnification for --crop (default 3)")
     ap.add_argument("--quantize", action="store_true",
-                    help="256-colour PNG, roughly 1/4 the size; fine for embedding, not for review")
+                    help="256-colour PNG, roughly 1/4 the size; fine for embedding, not for review (needs Pillow)")
     ap.add_argument("--time-budget", type=int, default=TIME_BUDGET_MS,
                     help="virtual ms Chrome waits for the viewer to draw (default %d)" % TIME_BUDGET_MS)
     ap.add_argument("--no-cache", action="store_true", help="load the viewer from viewer.diagrams.net instead of the cache")
@@ -336,29 +356,32 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     w, h = canvas_size(read_xml(src))
-    local = assets(not ns.no_cache)
-    im, scale = render(src, ns.dsf, ns.time_budget, local)
-    k = ns.dsf * scale
-
+    crop = None
     if ns.crop:
         try:
-            x0, y0, x1, y1 = (int(v) for v in ns.crop.split(","))
+            x0, y0, x1, y1 = crop = tuple(int(v) for v in ns.crop.split(","))
         except ValueError:
             raise SystemExit("--crop wants x0,y0,x1,y1")
         if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
             raise SystemExit("--crop %s is outside the %dx%d canvas" % (ns.crop, w, h))
-        c = im.crop((round(x0 * k), round(y0 * k), round(x1 * k), round(y1 * k)))
-        c = c.resize((c.width * ns.zoom, c.height * ns.zoom))
-        c.save(out)
+    elif ns.quantize:
+        try:
+            from PIL import Image
+        except ImportError:
+            raise SystemExit("--quantize needs Pillow: pip install pillow")
+    local = assets(not ns.no_cache)
+    png, pw, ph, scale = render(src, ns.dsf * (ns.zoom if crop else 1), ns.time_budget, local, crop)
+    if crop:
+        out.write_bytes(png)
         print("wrote %s  (canvas %s at x%d)" % (out, ns.crop, ns.zoom))
         return
-
     if ns.quantize:
-        from PIL import Image
-        im = im.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    im.save(out, optimize=True)
+        im = Image.open(io.BytesIO(png)).convert("RGB")
+        im.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out, optimize=True)
+    else:
+        out.write_bytes(png)
     stamp = "  draw.io v%s" % local[0].parent.name if local else ""
-    print("wrote %s  %dx%d px  (canvas %dx%d, %dx)%s" % (out, im.width, im.height, w, h, ns.dsf, stamp))
+    print("wrote %s  %dx%d px  (canvas %dx%d, %dx)%s" % (out, pw, ph, w, h, ns.dsf, stamp))
     if scale != 1.0:
         print("WARNING: drawn at %.2fx, not 1:1 - something extends past the page (see the warning above)" % scale)
 

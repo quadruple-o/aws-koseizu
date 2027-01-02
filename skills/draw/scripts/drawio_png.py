@@ -41,7 +41,7 @@ JS_SAFE = "!~*'()"
 TRIM_PAD = 16
 
 
-def _chunks(data: bytes):
+def chunks(data: bytes):
     """Yield (type, payload, whole_chunk_bytes) for every chunk after the signature."""
     pos = len(PNG_SIG)
     while pos < len(data):
@@ -52,10 +52,12 @@ def _chunks(data: bytes):
         pos = end
 
 
+def chunk(ctype: bytes, payload: bytes) -> bytes:
+    return struct.pack(">I", len(payload)) + ctype + payload + struct.pack(">I", zlib.crc32(ctype + payload) & 0xFFFFFFFF)
+
+
 def _text_chunk(keyword: str, text: str) -> bytes:
-    payload = keyword.encode("latin-1") + b"\x00" + text.encode("latin-1")
-    return (struct.pack(">I", len(payload)) + b"tEXt" + payload
-            + struct.pack(">I", zlib.crc32(b"tEXt" + payload) & 0xFFFFFFFF))
+    return chunk(b"tEXt", keyword.encode("latin-1") + b"\x00" + text.encode("latin-1"))
 
 
 def embed(png: bytes, xml: str) -> bytes:
@@ -64,7 +66,7 @@ def embed(png: bytes, xml: str) -> bytes:
         raise ValueError("not a PNG")
     out = bytearray(PNG_SIG)
     inserted = False
-    for ctype, _payload, whole in _chunks(png):
+    for ctype, _payload, whole in chunks(png):
         if ctype == b"tEXt" and _payload.split(b"\x00", 1)[0] == b"mxfile":
             continue  # replace any existing copy
         if ctype == b"IDAT" and not inserted:
@@ -99,7 +101,7 @@ def extract(png: bytes) -> str | None:
     """Read the diagram XML back out, the way draw.io does."""
     if not png.startswith(PNG_SIG):
         return None
-    for ctype, payload, _whole in _chunks(png):
+    for ctype, payload, _whole in chunks(png):
         if ctype == b"tEXt":
             keyword, _, text = payload.partition(b"\x00")
             if keyword == b"mxfile":
@@ -144,11 +146,10 @@ def _check_pair(xml: str, shot: Path) -> None:
         print("note: no pageWidth in the .drawio; skipping the size check")
         return
     w, h = int(m.group(1)), int(m.group(2))
-    try:
-        from PIL import Image
-        pw, ph = Image.open(shot).size
-    except ImportError:
-        return
+    png = shot.read_bytes()
+    if not png.startswith(PNG_SIG):
+        raise SystemExit("%s is not a PNG" % shot.name)
+    pw, ph = struct.unpack(">II", next(chunks(png))[1][:8])
     for k in (1, 2, 3, 4):
         if abs(pw - w * k) <= 4 and abs(ph - h * k) <= 4:
             return
@@ -166,7 +167,7 @@ def main() -> None:
     ap.add_argument("--extract", action="store_true",
                     help="write the embedded diagram to <file.drawio>, or to stdout with no second argument")
     ap.add_argument("--trim", action="store_true",
-                    help="crop a uniform border off the PNG first (for screenshots; render.py output needs none)")
+                    help="crop a uniform border off the PNG first (for screenshots; render.py output needs none; needs Pillow)")
     ns = ap.parse_args()
 
     if ns.verify:

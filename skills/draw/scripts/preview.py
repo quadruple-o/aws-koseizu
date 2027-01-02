@@ -45,18 +45,20 @@ PAGE = (
     '<!DOCTYPE html><html><head><meta charset="utf-8">'
     "<style>html,body{margin:0;background:#fff}</style>"
     "<script>window.onDrawioViewerLoad=function(){};</script></head><body>"
-    '<div class="mxgraph" style="max-width:100%%;border:0;" data-mxgraph="%s"></div>'
+    '<div class="mxgraph" style="%s;border:0;" data-mxgraph="%s"></div>'
     '<script src="%s"></script><script src="%s"></script>'
-    "<script>GraphViewer.processElements();</script>"
+    "<script>GraphViewer.processElements();</script>%s"
     "</body></html>"
 )
 
 
 def build(drawio_path: Path, out_dir: Path, viewer_src: Path | None = None,
-          stencils_src: Path | None = None) -> Path:
+          stencils_src: Path | None = None, width: int | None = None, script: str = "") -> Path:
     """Write out_dir/preview.html for the diagram. With `viewer_src` and
     `stencils_src` the page loads the viewer and the stencils from those
-    local files (needs --allow-file-access-from-files in Chrome)."""
+    local files (needs --allow-file-access-from-files in Chrome). `width` lays
+    the diagram out in that many px instead of the window's width; `script`
+    runs after the viewer has drawn. render.py uses both."""
     import html as html_mod
 
     xml = read_xml(drawio_path)
@@ -67,7 +69,8 @@ def build(drawio_path: Path, out_dir: Path, viewer_src: Path | None = None,
         scripts = (Path(viewer_src).resolve().as_uri(), Path(stencils_src).resolve().as_uri())
     out_dir.mkdir(parents=True, exist_ok=True)
     page = out_dir / "preview.html"
-    page.write_text(PAGE % ((attr,) + scripts), encoding="utf-8")
+    box = "width:%dpx" % width if width else "max-width:100%"
+    page.write_text(PAGE % (box, attr, *scripts, "<script>%s</script>" % script if script else ""), encoding="utf-8")
     return page
 
 
