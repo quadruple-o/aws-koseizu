@@ -2376,21 +2376,121 @@ def test_render_refuses_a_download_with_the_wrong_hash(tmp_path, monkeypatch):
     assert render.assets() is None, "no cache and no good download means render online, not from a bad file"
 
 
-def test_render_keeps_a_stale_cache_when_the_pin_cannot_be_fetched(tmp_path, monkeypatch, capsys):
+def test_render_falls_back_to_another_cached_release(tmp_path, monkeypatch, capsys):
+    """Each draw.io release has a directory of its own, so an update of the skill does not take the files away from a
+    session that still runs the version before. Without network the release cached last still draws."""
     import render
 
     def offline(*a, **k):
         raise OSError("no network")
     monkeypatch.setattr(render.urllib.request, "urlopen", offline)
     monkeypatch.setenv("AWSDIAGRAM_CACHE", str(tmp_path))
-    for _rel, local, _want in render.ASSETS:
-        (tmp_path / local).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / local).write_bytes(b"an older viewer")
-        (tmp_path / local).write_bytes(b"an older viewer " * 10000)
-    assert render.assets() == (tmp_path / render.ASSETS[0][1], (tmp_path / render.ASSETS[1][1]).parent)
-    assert "WARNING" in capsys.readouterr().out
-    (tmp_path / render.ASSETS[0][1]).write_bytes(b"")      # a stub is not a viewer: render online instead
+    names = [local for _rel, local, _want in render.ASSETS]
+    assert render.release_dir() == tmp_path / render.DRAWIO_VERSION
+    (tmp_path / names[0]).write_bytes(b"version 2 kept its viewer here " * 10000)
     assert render.assets() is None
+    for release, age in (("30.0.0", 1000), ("31.0.0", 2000)):
+        (tmp_path / release).mkdir()
+        for n in names:
+            (tmp_path / release / n).write_bytes(b"an older release " * 10000)
+        os.utime(tmp_path / release, (age, age))
+    capsys.readouterr()
+    assert render.assets() == tuple(tmp_path / "31.0.0" / n for n in names)
+    assert "rendering with the cached v31.0.0" in capsys.readouterr().out
+    for release in ("30.0.0", "31.0.0"):
+        (tmp_path / release / names[1]).write_bytes(b"")                # a stub is not a release: render online instead
+    assert render.assets() is None
+
+
+def test_the_page_draws_once_the_stencils_are_there(tmp_path):
+    """The viewer starts on its own as soon as it is loaded; the AWS icons come with the second script."""
+    import preview
+    src = _tiny(tmp_path)
+    local = dict(viewer_src=tmp_path / "viewer.js", stencils_src=tmp_path / "stencils.js")
+    for given, where in (({}, preview.ONLINE), (local, tmp_path.as_uri())):
+        page = preview.build(src, tmp_path / "page", **given).read_text(encoding="utf-8")
+        scripts = re.findall(r'<script src="([^"]+)">', page)
+        assert len(scripts) == 2 and all(s.startswith(where) for s in scripts) and "stencils" in scripts[1]
+        order = ["window.onDrawioViewerLoad=function(){}", scripts[0], scripts[1], "GraphViewer.processElements()"]
+        assert [page.index(x) for x in order] == sorted(page.index(x) for x in order)
+
+
+def _pin_viewer(tmp_path=None, monkeypatch=None, new=None, serve=None, sidebar=""):
+    """tools/pin_viewer.py; with `tmp_path` on copies of render.py and the registry, and without network or browser:
+    `new` are the pictures of the newest release, 99.1.0."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import pin_viewer as pv
+    if tmp_path is None:
+        return pv
+    for name in ("RENDER_PY", "REGISTRY"):
+        copy = tmp_path / getattr(pv, name).name
+        copy.write_bytes(getattr(pv, name).read_bytes())
+        monkeypatch.setattr(pv, name, copy)
+    pinned = tuple(pv.render.release_dir() / local for _rel, local, _want in pv.render.ASSETS)
+    monkeypatch.setattr(pv.render, "assets", lambda: pinned)
+    monkeypatch.setattr(pv, "pictures", lambda viewer, stencils: OLD_PICTURES if viewer == pinned[0] else new)
+    monkeypatch.setattr(pv, "get", lambda url: b'{"tag_name": "v99.1.0"}' if url == pv.NEWEST else sidebar.encode()
+                        if url.endswith(pv.SIDEBAR) else serve(url) if serve else url.rsplit("/", 1)[1].encode())
+    return pv
+
+
+OLD_PICTURES = {"s3": "a bucket", "backup": "a clock", "waf": "a flame", "bucket": "a bucket in outline"}
+
+
+def test_pin_viewer_moves_to_the_newest_release_in_one_command(tmp_path, monkeypatch, capsys):
+    import hashlib
+    sidebar = ("Sidebar.prototype.addAWS4StoragePalette = function() { n2 + 'resourceIcon;resIcon=' + gn + '.s3;', "
+               "n2 + 'resourceIcon;resIcon=' + gn + '.backup;', n2 + 'resourceIcon;resIcon=' + gn + '.s3_moon;', n + 's3_moon_rock;' }\n"
+               "Sidebar.prototype.addAWS4SecurityPalette = function() { n2 + 'resourceIcon;resIcon=' + gn + '.waf;' }\n")
+    pv = _pin_viewer(tmp_path, monkeypatch, dict(OLD_PICTURES, backup="another clock", s3_moon="new", s3_moon_rock="new"), sidebar=sidebar)
+    before, registry = pv.RENDER_PY.read_text(encoding="utf-8"), json.loads(pv.REGISTRY.read_text(encoding="utf-8"))
+    assert pv.main(["--update"]) == 0
+    said = capsys.readouterr().out
+    assert "same name, new drawing: backup" in said and "s3_moon (storage), s3_moon_rock (sub_resources)" in said
+    after = pv.RENDER_PY.read_text(encoding="utf-8")
+    changed = [y for x, y in zip(before.splitlines(), after.splitlines(), strict=True) if x != y]
+    assert len(changed) == 3 and 'DRAWIO_VERSION = "99.1.0"' in changed                  # the version and the two hashes
+    assert all(hashlib.sha256(local.encode()).hexdigest() in after for _rel, local, _want in pv.render.ASSETS)
+    got = json.loads(pv.REGISTRY.read_text(encoding="utf-8"))
+    for category, name in (("storage", "s3_moon"), ("sub_resources", "s3_moon_rock")):
+        got["categories"][category]["shapes"].remove(name)                               # and nothing else was touched
+    assert got.pop("generated_from") == "draw.io v99.1.0" and registry.pop("generated_from") and got == registry
+
+
+@pytest.mark.parametrize("case, why", [("lost", "would lose their picture: waf"), ("disagree", "the sources DISAGREE"),
+                                       ("palette", "holds nothing the registry knows")])
+def test_pin_viewer_writes_nothing_when_something_is_wrong(tmp_path, monkeypatch, capsys, case, why):
+    new = dict(OLD_PICTURES, s3_moon="new")
+    if case == "lost":
+        del new["waf"]
+    sidebar = "Sidebar.prototype.addAWS4LunarPalette = function() { n2 + 'resourceIcon;resIcon=' + gn + '.s3_moon;' }"
+    pv = _pin_viewer(tmp_path, monkeypatch, new, serve=(lambda url: url.encode()) if case == "disagree" else None, sidebar=sidebar)
+    files = {f: f.read_bytes() for f in (pv.RENDER_PY, pv.REGISTRY)}
+    assert pv.main(["--update"]) == 1
+    said = capsys.readouterr().out
+    assert said.startswith("Nothing written.") and why in said, said
+    assert all(f.read_bytes() == was for f, was in files.items())
+
+
+def test_pin_viewer_names_the_file_it_could_not_fetch(monkeypatch, capsys):
+    pv = _pin_viewer()
+
+    def offline(*a, **k):
+        raise OSError("no network")
+    monkeypatch.setattr(pv.urllib.request, "urlopen", offline)
+    assert pv.main([]) == 1 and pv.main(["--update"]) == 1
+    said = capsys.readouterr().out.splitlines()
+    assert said[0].startswith("could not fetch https://cdn.jsdelivr.net/") and said[1].startswith("Nothing written. could not fetch")
+
+
+def test_pin_viewer_says_when_a_pin_is_stale_and_when_draw_io_moved_on(tmp_path, monkeypatch, capsys):
+    import hashlib
+    pv = _pin_viewer(tmp_path, monkeypatch)
+    assert pv.main([]) == 1 and "STALE PIN for js/viewer-static.min.js, js/stencils.min.js" in capsys.readouterr().out
+    monkeypatch.setattr(pv.render, "ASSETS", tuple((rel, local, hashlib.sha256(local.encode()).hexdigest()) for rel, local, _ in pv.render.ASSETS))
+    assert pv.main([]) == 0
+    said = capsys.readouterr().out
+    assert "the pins are true" in said and "newest release: 99.1.0 - to move to it: python tools/pin_viewer.py --update" in said
 
 
 @pytest.mark.skipif(not RENDER, reason="needs the viewer cache (AWSDIAGRAM_TEST_RENDER=1)")
@@ -2400,8 +2500,7 @@ def test_pinned_stencils_are_all_in_the_registry():
     import render
     local = render.assets()
     assert local, "the pinned draw.io release could not be cached"
-    xml = (local[1] / "aws4.xml").read_text(encoding="utf-8")
-    names = {n.lower().replace(" ", "_") for n in re.findall(r'<shape[^>]*\bname="([^"]+)"', xml)}
+    names = set(_pin_viewer().pictures(*local))
     assert not names - Diagram.registry()
     # and lint knows every name that has no picture behind it; the last three are parts of a style, not icons
     assert Diagram.registry() - names - {"group", "resourceIcon", "productIcon"} == set(lintmod.EMPTY)

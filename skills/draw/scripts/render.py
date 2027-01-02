@@ -12,8 +12,8 @@ temp directory and its own Chrome profile.
 
 How it works: build the same viewer page preview.py serves, open it from
 file:// in headless Chrome sized to the page, screenshot at 2x, cut out exactly
-the page. The viewer (viewer-static.min.js) and the AWS stencils
-(stencils/aws4.xml) are downloaded once into a cache (~/.cache/awsdiagram,
+the page. The viewer (viewer-static.min.js) and draw.io's stencils
+(stencils.min.js) are downloaded once into a cache (~/.cache/awsdiagram,
 override with AWSDIAGRAM_CACHE) and used from there, so renders work offline
 and look the same run after run. Without a cache and without network the
 script says so instead of handing back a white image.
@@ -65,7 +65,7 @@ FRAME_GAP = 2
 # pixels; no diagram content produces one.
 FRAME_MIN_RUN = 100
 # Headless Chrome stops waiting for scripts after this much virtual time (ms).
-# Cached assets load instantly; a cold fetch of the 10 MB viewer + stencils
+# Cached assets load instantly; a cold fetch of the 9 MB viewer + stencils
 # over a slow link may need more - pass --time-budget.
 TIME_BUDGET_MS = 10000
 # Wall-clock limit for the Chrome process; virtual time can run faster or slower.
@@ -73,20 +73,22 @@ CHROME_TIMEOUT_S = 120
 
 # The draw.io release the viewer and the AWS stencils come from, and what each
 # file must hash to. Pinned so that every machine and every CI run draws the
-# same pixels, and so that a tampered or truncated download is refused. To
-# move to a newer draw.io: change the version, run tools/pin_viewer.py for the
-# new hashes, rebuild the examples and look at them (docs/versioning.md).
-DRAWIO_VERSION = "31.4.1"
+# same pixels, and so that a tampered or truncated download is refused.
+# `python tools/pin_viewer.py --update` moves all three to a newer draw.io
+# (docs/versioning.md).
+DRAWIO_VERSION = "33.0.9"
 ASSET_BASES = (
     "https://cdn.jsdelivr.net/gh/jgraph/drawio@v%s/src/main/webapp/",
     "https://raw.githubusercontent.com/jgraph/drawio/v%s/src/main/webapp/",
 )
-# (path under the release's webapp/, path under the cache directory, SHA-256)
+# (path under the release's webapp/, file name in the cache, SHA-256). Since v32
+# the stencils of every library come packed in one script, which hands them to
+# the viewer; stencils/aws4.xml is gone from the releases.
 ASSETS = (
     ("js/viewer-static.min.js", "viewer-static.min.js",
-     "e7c2db08c37b8eedcdaafc110e6953225e1e1285b68ec8f7819d923d9d4ae13c"),
-    ("stencils/aws4.xml", "stencils/aws4.xml",
-     "f0f4161ddaba2b10c1d49c34917a6ef8abc1288b552dade0475c5e805c98c919"),
+     "95adb0d2a349bcaae8faf160ee09e70c3caf8bb0e1df7f620c888545bb152e0d"),
+    ("js/stencils.min.js", "stencils.min.js",
+     "d36f8cd1c7e59f884446fa1d9f65b684b705b926e96210d4555b628c03c6b376"),
 )
 
 
@@ -108,6 +110,20 @@ def find_chrome() -> str:
 
 def cache_dir() -> Path:
     return Path(os.environ.get("AWSDIAGRAM_CACHE") or (Path.home() / ".cache" / "awsdiagram"))
+
+
+def release_dir() -> Path:
+    """The pinned release's own directory in the cache. Two versions of this skill can be in use at once - an open
+    session after an update, CI building a branch and its base - and must not replace each other's files."""
+    return cache_dir() / DRAWIO_VERSION
+
+
+def another_release() -> tuple[Path, Path] | None:
+    """The (viewer js, stencils js) of the draw.io release cached last, other than the pinned one."""
+    names = [local for _rel, local, _want in ASSETS]
+    found = [d for d in cache_dir().glob("*") if d != release_dir()
+             and all((d / n).is_file() and (d / n).stat().st_size > 100000 for n in names)]
+    return tuple(max(found, key=lambda d: d.stat().st_mtime) / n for n in names) if found else None
 
 
 def sha256_of(path: Path) -> str:
@@ -144,30 +160,30 @@ def fetch(rel: str, dest: Path, want: str) -> str | None:
     return "; ".join(why)
 
 
-def assets(use_cache: bool = True):
-    """(viewer js path, stencil directory) from the cache, fetching the pinned
-    draw.io release once; None means render online from viewer.diagrams.net,
-    which serves whatever is current."""
+def assets(use_cache: bool = True) -> tuple[Path, Path] | None:
+    """(viewer js, stencils js) from the cache, fetching the pinned draw.io
+    release once; None means render online from viewer.diagrams.net, which
+    serves whatever is current."""
     if not use_cache:
         return None
-    root = cache_dir()
+    root = release_dir()
     for rel, local, want in ASSETS:
         dest = root / local
         if dest.exists() and sha256_of(dest) == want:
             continue
-        stale = dest.exists() and dest.stat().st_size > 100000   # a real, if different, release - not a stub
         why = fetch(rel, dest, want)
         if why is None:
             continue
-        if stale:
-            # An older cache still draws; it just is not the pinned release.
-            print("WARNING: %s is not draw.io v%s and the pinned file could not be fetched (%s); "
-                  "rendering with the cached copy" % (dest, DRAWIO_VERSION, why))
-            continue
+        other = another_release()
+        if other:
+            # Another release still draws; it just is not the pinned one.
+            print("WARNING: could not fetch draw.io v%s %s (%s); rendering with the cached v%s"
+                  % (DRAWIO_VERSION, rel, why, other[0].parent.name))
+            return other
         print("WARNING: could not cache draw.io v%s %s (%s); rendering online with whatever "
               "viewer.diagrams.net serves today" % (DRAWIO_VERSION, rel, why))
         return None
-    return root / ASSETS[0][1], (root / ASSETS[1][1]).parent
+    return root / ASSETS[0][1], root / ASSETS[1][1]
 
 
 def canvas_size(xml: str) -> tuple[int, int]:
@@ -265,7 +281,7 @@ def render(src: Path, dsf: int = 2, time_budget: int = TIME_BUDGET_MS, use_cache
         framed = work / "framed.drawio"
         framed.write_text(with_frame(xml, w, h), encoding="utf-8")
         if local:
-            page = build(framed, work, viewer_src=local[0], stencil_dir=local[1])
+            page = build(framed, work, viewer_src=local[0], stencils_src=local[1])
         else:
             page = build(framed, work)
         raw = work / "raw.png"

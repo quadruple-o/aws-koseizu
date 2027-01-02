@@ -237,14 +237,14 @@ def check_env() -> int:
         line(True, "browser", render.find_chrome())
     except SystemExit as e:
         line(False, "browser", str(e))
-    root = render.cache_dir()
+    root = render.release_dir()
     cached = all((root / local).exists() and render.sha256_of(root / local) == want
                  for _rel, local, want in render.ASSETS)
     if cached:
         line(True, "viewer", "draw.io v%s cached in %s" % (render.DRAWIO_VERSION, root))
     else:
         # not a failure: the first render fetches it, and needs network for that
-        print(("note viewer   draw.io v%s is not in %s yet; the first render downloads it (10 MB, needs network)"
+        print(("note viewer   draw.io v%s is not in %s yet; the first render downloads it (9 MB, needs network)"
                % (render.DRAWIO_VERSION, root)).encode("ascii", "replace").decode("ascii"))
     print("ready" if not missing else "NOT READY: %d missing" % missing)
     return missing

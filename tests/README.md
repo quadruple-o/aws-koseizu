@@ -109,8 +109,11 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
   `tools/changelog.py` がそこから節を組み立てて CHANGELOG と manifest を書き換えること（PR に自分のファイルが
   あるかは CI の `changelog` ジョブが見る）。SKILL.md・README・`docs/versioning.md` が
   書く Pillow の下限が `requirements.txt` と同じであること。
-- **描画の固定** — `render.py` はハッシュの合わないビューワーを使わない。固定版を取れないときは古いキャッシュで描いて
+- **描画の固定** — `render.py` はハッシュの合わないファイルを使わない。固定版を取れないときは、キャッシュにある別の版で描いて
   WARNING を出す。レンダリング付きのときは、固定した draw.io のステンシル名がすべてレジストリにあることも確かめる。
+- **`tools/pin_viewer.py`**（ネットワークもブラウザーも使わない） — `--update` が `render.py` の版とハッシュの 3 行と、
+  レジストリに増えた名前だけを書き換える。取得元どうしで中身が違うとき、いまある名前の絵が無くなるとき、分類できない名前が
+  あるときは、何も書かない。
 - **`build.py --check`** — Python・Pillow・ブラウザー・ビューワーのキャッシュの有無を 1 行ずつ報告する。
 - **枠線上のアイコン** — VPC の枠線に載せた internet gateway は、ラベルとグリフの背後で枠線が隠れる。
   塗りのある箱（サブネット）の枠線上では何もしない。箱より先に描いたアイコンには効かず、lint の I がそう知らせる。
