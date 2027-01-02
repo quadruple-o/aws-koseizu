@@ -4,9 +4,10 @@
   "stencil_source": "https://github.com/jgraph/drawio/blob/dev/src/main/webapp/stencils/aws4.xml",
   "version": "2026.03",
   "generated_from": "draw.io v29.6.1 (2026-03-06)",
+  "colours": "fillColor is the fill of the official service icons (AWS icon package of 2026-07-31), not the one of the draw.io sidebar; null where the package has no icon of that category. A name listed in two categories may have either colour.",
   "categories": {
     "customer_enablement": {
-      "fillColor": "#3F8624",
+      "fillColor": "#C925D1",
       "shapes": [
         "activate",
         "customer_enablement",
@@ -20,7 +21,7 @@
       ]
     },
     "business_applications": {
-      "fillColor": "#E7157B",
+      "fillColor": "#DD344C",
       "shapes": [
         "alexa_for_business",
         "appfabric",
@@ -40,7 +41,7 @@
       ]
     },
     "general": {
-      "fillColor": "#232F3D",
+      "fillColor": null,
       "shapes": [
         "all_products",
         "general",
@@ -50,7 +51,7 @@
       ]
     },
     "front_end_web_mobile": {
-      "fillColor": "#E7157B",
+      "fillColor": "#DD344C",
       "shapes": [
         "amplify",
         "device_farm",
@@ -97,6 +98,7 @@
         "augmented_ai",
         "bedrock",
         "bedrock_agentcore",
+        "codeguru",
         "codeguru_2",
         "codewhisperer",
         "comprehend",
@@ -168,7 +170,7 @@
         "cloudformation",
         "cloudtrail",
         "cloudwatch_2",
-        "codeguru",
+        "compute_optimizer",
         "config",
         "control_tower",
         "devops_agent",
@@ -198,14 +200,15 @@
     "networking": {
       "fillColor": "#8C4FFF",
       "shapes": [
+        "api_gateway",
         "app_mesh",
         "application_recovery_controller",
         "client_vpn",
-        "cloud_directory",
         "cloud_map",
         "cloud_wan",
         "cloudfront",
         "direct_connect",
+        "elastic_load_balancing",
         "global_accelerator",
         "networking_and_content_delivery",
         "private_5g",
@@ -233,7 +236,6 @@
         "ec2_image_builder",
         "elastic_beanstalk",
         "elastic_fabric_adapter",
-        "elastic_load_balancing",
         "elastic_vmware_service",
         "fargate",
         "genomics_cli",
@@ -279,7 +281,7 @@
       ]
     },
     "cloud_financial_management": {
-      "fillColor": "#3F8624",
+      "fillColor": "#7AA116",
       "shapes": [
         "application_cost_profiler",
         "budgets_2",
@@ -292,19 +294,18 @@
       ]
     },
     "migration_modernization": {
-      "fillColor": "#3F8624",
+      "fillColor": "#01A88D",
       "shapes": [
         "application_discovery_service",
         "cloudendure_migration",
         "data_transfer_terminal",
+        "database_migration_service",
         "datasync",
         "mainframe_modernization",
         "migration_and_transfer",
         "migration_evaluator",
         "migration_hub",
         "server_migration_service",
-        "snowball",
-        "snowball_edge",
         "snowmobile",
         "transfer_family",
         "transfer_for_sftp",
@@ -312,7 +313,7 @@
       ]
     },
     "end_user_computing": {
-      "fillColor": "#ED7100",
+      "fillColor": "#01A88D",
       "shapes": [
         "appstream_20",
         "desktop_and_app_streaming",
@@ -323,7 +324,7 @@
       ]
     },
     "ar_vr": {
-      "fillColor": "#E7157B",
+      "fillColor": null,
       "shapes": [
         "ar_vr",
         "sumerian"
@@ -395,7 +396,8 @@
         "signer",
         "single_sign_on",
         "verified_permissions",
-        "waf"
+        "waf",
+        "cloud_directory"
       ]
     },
     "database": {
@@ -412,13 +414,14 @@
         "memorydb_for_redis",
         "neptune",
         "oracle_database_at_aws",
+        "quantum_ledger_database",
         "rds",
         "rds_on_vmware",
         "timestream"
       ]
     },
     "storage": {
-      "fillColor": "#3F8624",
+      "fillColor": "#7AA116",
       "shapes": [
         "backup",
         "cloudendure_disaster_recovery",
@@ -436,7 +439,10 @@
         "infrequent_access_storage_class",
         "s3",
         "s3_on_outposts_storage",
+        "snowball",
+        "snowball_edge",
         "snowcone",
+        "snowmobile",
         "storage",
         "storage_gateway"
       ]
@@ -457,7 +463,7 @@
       ]
     },
     "contact_center": {
-      "fillColor": "#E7157B",
+      "fillColor": null,
       "shapes": [
         "contact_center"
       ]
@@ -477,73 +483,9 @@
       ]
     },
     "customer_engagement": {
-      "fillColor": "#E7157B",
+      "fillColor": null,
       "shapes": [
         "customer_engagement"
-      ]
-    },
-    "iot": {
-      "fillColor": "#1A9C37",
-      "shapes": [
-        "iot",
-        "iot_core",
-        "iot_greengrass",
-        "iot_analytics",
-        "iot_events",
-        "iot_sitewise",
-        "iot_device_defender",
-        "iot_device_management",
-        "iot_things_graph",
-        "iot_1click",
-        "iot_button",
-        "iot_certificate",
-        "iot_action",
-        "iot_actuator",
-        "iot_alexa_enabled_device",
-        "iot_alexa_skill",
-        "iot_alexa_voice_service",
-        "iot_bank",
-        "iot_bicycle",
-        "iot_camera",
-        "iot_car",
-        "iot_cart",
-        "iot_coffee_pot",
-        "iot_desired_state",
-        "iot_device_gateway",
-        "iot_dog",
-        "iot_door_lock",
-        "iot_factory",
-        "iot_fire_tv",
-        "iot_fire_tv_stick",
-        "iot_generic",
-        "iot_house",
-        "iot_http",
-        "iot_http2",
-        "iot_lambda",
-        "iot_lightbulb",
-        "iot_medical_emergency",
-        "iot_mqtt",
-        "iot_over_the_air_update",
-        "iot_police_emergency",
-        "iot_policy",
-        "iot_reported_state",
-        "iot_rule",
-        "iot_sensor",
-        "iot_servo",
-        "iot_shadow",
-        "iot_simulator",
-        "iot_thermostat",
-        "iot_topic",
-        "iot_travel",
-        "iot_utility",
-        "iot_windfarm",
-        "freertos",
-        "iot_device_defender2",
-        "iot_fleet_hub",
-        "iot_expresslink",
-        "iot_fleetwise",
-        "iot_roborunner",
-        "iot_twinmaker"
       ]
     },
     "media_services": {
@@ -560,6 +502,7 @@
         "elemental_mediastore",
         "elemental_mediatailor",
         "interactive_video",
+        "kinesis_video_streams",
         "media_services",
         "nimble_studio",
         "thinkbox_deadline",
@@ -572,7 +515,7 @@
       ]
     },
     "iot": {
-      "fillColor": "#3F8624",
+      "fillColor": "#7AA116",
       "shapes": [
         "freertos",
         "greengrass",
@@ -594,7 +537,7 @@
       ]
     },
     "games": {
-      "fillColor": "#ED7100",
+      "fillColor": "#8C4FFF",
       "shapes": [
         "gamekit",
         "gamelift_2",
@@ -606,21 +549,21 @@
       ]
     },
     "satellite": {
-      "fillColor": "#8C4FFF",
+      "fillColor": "#C925D1",
       "shapes": [
         "ground_station",
         "satellite"
       ]
     },
     "robotics": {
-      "fillColor": "#ED7100",
+      "fillColor": null,
       "shapes": [
         "robomaker",
         "robotics"
       ]
     },
     "serverless": {
-      "fillColor": "#ED7100",
+      "fillColor": "#8C4FFF",
       "shapes": [
         "serverless"
       ]

@@ -185,7 +185,7 @@ def test_every_W_can_be_asked_for_or_is_about_things_in_each_others_way():
     not_askable = {"structure", "aws-publication", "overlap", "edge-crosses-label", "edge-crosses-icon",
                    "edge-through-label-face", "edge-overlap", "edge-jog", "edge-parallel-close", "badge-near-edge",
                    "badge-near-label", "box-over-border", "label-crosses-border", "label-out-of-page", "label-too-close",
-                   "text-overflow", "panel-intrusion"}
+                   "text-overflow", "panel-intrusion", "stencil-empty"}
     assert not lintmod.ASKABLE & not_askable
     assert reported - lintmod.ASKABLE <= not_askable, reported - lintmod.ASKABLE - not_askable
 
@@ -970,6 +970,80 @@ def test_lint_finds_a_box_that_starts_under_the_name_of_the_box_around_it(tmp_pa
     assert len(near) == 1 and re.match(r"the label of sn is \d px from the border of cluster \(want 10\)", near[0])
 
 
+def test_lint_says_how_several_arrows_share_a_face(tmp_path):
+    """L2 tfstate-large-other-shape: three sources of one Lambda entered its right face at 0.2, 0.5 and 0.8. "Move the
+    TAIL" did not help there, and the agent shipped the drawing with its warnings."""
+    def found(name, entries):
+        d = Diagram(width=900, height=620)
+        d.service("fn", "lambda", "AWS Lambda", 200, 280, C.COMPUTE, label_pos="left")
+        for i, ((shape, label), at) in enumerate(zip((("eventbridge", "Amazon EventBridge"), ("sqs", "Amazon SQS"), ("sns", "Amazon SNS")), entries)):
+            y = 120 + 160 * i
+            d.service("s%d" % i, shape, label, 560, y, C.APP_INT)
+            d.edge("e%d" % i, "s%d" % i, "fn", (0, 0.5), at, points=[(420, y + 24), (420, 280 + 48 * at[1])] if y != 280 else None)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W") if f[1] not in ("page-margin",)]
+    apart = found("apart", [(1, 0.2), (1, 0.5), (1, 0.8)])
+    assert len(apart) == 2 and all("3 arrows come in on that face: end them all at (1, 0.5) and let them share" in h for h in apart), apart
+    assert found("together", [(1, 0.5)] * 3) == []                      # and followed, the advice leaves no warning
+    two = found("two", [(1, 0.2), (1, 0.5)])
+    assert len(two) == 1 and "2 arrows come in on that face" in two[0]
+    d = Diagram(width=900, height=620)                                  # the same on a top face
+    d.service("fn", "lambda", "AWS Lambda", 400, 380, C.COMPUTE)
+    for i, x in enumerate((200, 600)):
+        d.service("s%d" % i, "sqs", "Amazon SQS", x, 100, C.APP_INT, label_pos="top")
+        d.edge("e%d" % i, "s%d" % i, "fn", (0.5, 1), (0.2 + 0.6 * i, 0), points=[(x + 24, 300), (400 + 48 * (0.2 + 0.6 * i), 300)])
+    d.save(tmp_path / "top.drawio")
+    top = [f[2] for f in _findings(tmp_path / "top.drawio", "W", "arrowhead-off-centre")]
+    assert len(top) == 2 and all("2 arrows come in on that face: end them all at (0.5, 0) " in h for h in top)
+    alone = found("alone", [(1, 0.2)])
+    assert len(alone) == 1 and "move the TAIL" in alone[0]
+
+
+def test_lint_finds_two_labels_that_read_as_one(tmp_path):
+    """L2 tfstate-large-other-shape: the name of S3 under its icon, the name of DynamoDB above the next one, and no
+    white between them - a label of four lines, and nothing overlapped."""
+    def found(name, build):
+        d = Diagram(width=900, height=700)
+        build(d)
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "label-too-close") if "read as one" in f[2]]
+
+    def column(gap, pos="top", x=300):
+        def build(d):
+            d.service("s3", "s3", "Amazon S3<div><i>バケット ×4</i></div>", 300, 100, C.STORAGE)
+            end = 100 + 48 + 2 + 2 * 16 * 1.2
+            top = 2 + 2 * 16 * 1.2 if pos == "top" else 0
+            d.service("ddb", "dynamodb", "Amazon DynamoDB<div><i>テーブル ×7</i></div>", x, end + gap + top, C.DATABASE, label_pos=pos)
+        return build
+    near = found("touching", column(0))
+    assert len(near) == 1 and re.match(r"the label of s3 is 0 px above the label of ddb \(want 12\)", near[0])
+    assert len(found("a-line-apart", column(8))) == 1 and not found("far-enough", column(13))
+    assert not found("under-the-icon", column(13, pos="bottom")) and not found("beside", column(0, x=480))
+
+    def in_a_box(y, inside=True):
+        def build(d):
+            d.group("region", "ap-northeast-1", 100, 100, 500, 400, C.REGION, gricon="group_region", dashed=1)
+            d.service("pipe", "codepipeline", "AWS<div>CodePipeline</div>", 130 if inside else 620, y, C.DEV_TOOLS, label_pos="top")
+        return build
+    under_the_name = found("under-the-name-of-the-box", in_a_box(170))
+    assert len(under_the_name) == 1 and "the label of region is" in under_the_name[0]
+    assert not found("lower-in-the-box", in_a_box(190)) and not found("outside-the-box", in_a_box(170, inside=False))
+
+    def nested(d):                                  # between the names of two boxes runs the border of the inner one
+        d.group("vpc", "VPC", 100, 100, 600, 400, C.VPC, gricon="group_vpc2")
+        d.subnet("sn", 130, 134, 500, 300, "app", az="1a, 1c")
+    assert not found("nested-boxes", nested)
+
+    def edge_label(d):
+        d.group("region", "ap-northeast-1", 100, 100, 600, 400, C.REGION, gricon="group_region", dashed=1)
+        d.service("a", "lambda", "AWS Lambda", 20, 140, C.COMPUTE)
+        d.service("b", "sqs", "Amazon SQS", 500, 140, C.APP_INT)
+        d.edge("e", "a", "b", (1, 0.5), (0, 0.5), label="スタンダード", label_dx=-60, label_dy=-20)
+    assert len(found("edge-label-under-the-name", edge_label)) == 1
+
+
 def test_lint_finds_a_waypoint_that_misses_the_axis_of_its_end(tmp_path):
     """L2 tfstate-serverless-single: the lane came in 8 px beside the face centre, the arrowhead lay sideways."""
     def found(name, x, y=500):
@@ -1068,6 +1142,71 @@ def test_lint_says_how_far_to_move_the_borders_of_tiers_that_are_too_wide(tmp_pa
     hits = [f[2] for f in _findings(out, "W", "loose-box") if "every subnet tier" in f[2]]
     assert len(hits) == 2 and all(h.startswith("sn-app, sn-data:") for h in hits)      # "Isolated subnet" is a tier too
     assert all(re.search(r"border of all of them \d{3} px inwards", h) for h in hits)
+
+
+def _wide_tiers(out: Path, left=0, right=0, spine=400, width=710, frame=True, second=None, badge_dy=None, attachment=False, vpcs=1):
+    """Two tiers in a VPC with one line down through them, drawn after moving their borders inwards by `left` and
+    `right` px. Returns what lint asks for: ({side: px}, the other W findings, the messages)."""
+    d = Diagram(width=1500, height=780 * vpcs)
+    for n in range(vpcs):
+        k, y, x, w = ("", "-2")[n], 780 * n, 100 + left, width - left - right
+        d.group("vpc" + k, "VPC", x - 60 - (120 if attachment else 0), y + 60, w + 90 + (120 if attachment else 0), 660, C.VPC, gricon="group_vpc2")
+        d.subnet("sn-pub" + k, x, y + 120, w, 180, "public", az="1a, 1c")
+        d.subnet("sn-app" + k, x, y + 340, second or w, 340, "app", az="1a, 1c")
+        d.service("alb" + k, "elastic_load_balancing", "ALB", spine - 24, y + 120 + (badge_dy or 55), C.NETWORK, az="1a, 1c", label_pos="right")
+        d.icon("svc" + k, "ecs_service", "Amazon ECS<div>service</div>", spine - 24, y + 500, C.COMPUTE, az="1a, 1c")
+        if frame:
+            d.frame("cluster" + k, "Amazon ECS<div>cluster</div>", spine - 160, y + 420, 320, 200, C.COMPUTE, gricon="ecs")
+        if badge_dy:
+            d.badge_near("b1" + k, "1", "alb" + k, "nw")
+        else:
+            d.edge("e" + k, "alb" + k, ("cluster" if frame else "svc") + k, (0.5, 1), (0.5, 0))
+    if attachment:
+        d.icon("tgw", "transit_gateway_attachment", "attachment", 0, 480, C.NETWORK, az="1a, 1c")
+    d.save(out)
+    found = [f for f in _findings(out, "W") if f[1] not in ("page-margin", "icon-unwired")]
+    ask = {}
+    for f in found:
+        m = re.search(r"^([\w, -]+): every subnet tier .* move the (left|right) border of all of them (\d+) px inwards", f[2])
+        if m:
+            ask.setdefault(m.group(2), {})[m.group(1)] = int(m.group(3))
+    return ask, [f for f in found if "every subnet tier" not in f[2]], [f[2] for f in found if "every subnet tier" in f[2]]
+
+
+@pytest.mark.parametrize("kw, left, right", [
+    (dict(), 55, 55),                                       # L2 tfstate-large-other-shape: down to the 600 px of the grid
+    (dict(width=900), 58, 242),                             # the left one stops where the names would meet the line
+    (dict(width=1000, spine=420, frame=False), 78, 322),    # ... although the things in the tiers stand further in
+    (dict(width=900, spine=345, frame=False), None, 300),   # the line stands right beside the names: they need the room
+    (dict(badge_dy=67), None, None),                        # a badge just under the name: near enough to count
+], ids=["grid", "names", "part-way", "held", "badge"])
+def test_the_advice_for_tiers_that_are_too_wide_can_be_followed(tmp_path, kw, left, right):
+    """"80 px inwards" once put the line from the ALB on the names of the tiers, and the agent gave the drawing up and
+    shipped it with its warnings. Followed to the letter, the advice leaves none and raises none."""
+    ask, before, _ = _wide_tiers(tmp_path / "a.drawio", **kw)
+    assert ask and all(set(v) == {"sn-pub, sn-app"} for v in ask.values())
+    got = {side: v["sn-pub, sn-app"] for side, v in ask.items()}
+    if right:
+        assert got == {k: v for k, v in (("left", left), ("right", right)) if v}
+    ask, after, _ = _wide_tiers(tmp_path / "b.drawio", **kw, **got)
+    assert ask == {} and {f[1] for f in after} <= {f[1] for f in before}, (ask, after)
+    assert kw.get("width", 710) - sum(got.values()) >= 600
+
+
+def test_the_advice_for_tiers_names_every_tier_it_moves(tmp_path):
+    # a tier that has the least width already holds the line it stands on: only the other border of the wide one is loose
+    ask, _, _ = _wide_tiers(tmp_path / "mixed.drawio", width=900, second=610)
+    assert "left" not in ask and set(ask["right"]) == {"sn-pub"}
+    ask, _, _ = _wide_tiers(tmp_path / "narrow.drawio", width=900, second=480)      # and one below it gives nothing away
+    assert ask == {"right": {"sn-pub": 300}}
+    # two VPCs: each has its own line, also where the borders happen to be in line
+    ask, _, text = _wide_tiers(tmp_path / "two.drawio", vpcs=2)
+    assert set(ask["right"]) == {"sn-pub, sn-app", "sn-pub-2, sn-app-2"}
+    # the VPC's border goes with them, unless something else stands in its way
+    assert all("and the VPC's with them" in m for m in text)
+    _, _, text = _wide_tiers(tmp_path / "attachment.drawio", attachment=True)
+    by_side = {side: [m for m in text if "its %s border" % side in m] for side in ("left", "right")}
+    assert by_side["left"] and not any("the VPC's" in m for m in by_side["left"]) and all("the VPC's" in m for m in by_side["right"])
 
 
 def test_lint_finds_a_box_that_sticks_out_of_its_tier(tmp_path):
@@ -1207,6 +1346,44 @@ def test_lint_wants_the_internet_gateway_on_the_border_of_its_vpc(tmp_path):
     # nothing tells which VPC it belongs to, or there is no VPC box: silent
     assert not found(100, 700) and not found(200, 366, "r53") and not found(200, 366, "alb", vpcs=())
     assert not found(240, 366, "alb", asked=True)
+
+
+def test_lint_finds_a_zone_on_an_icon_that_is_in_none(tmp_path):
+    """L2 hub-spoke-three-vpcs wrote "internet gateway (2AZ)"; the gateway belongs to the whole VPC."""
+    def found(name, shape, label, x, az=None, vpc=True, asked=False, draw="icon"):
+        d = Diagram(width=1000, height=700)
+        if vpc:
+            d.group("vpc", "VPC", 200, 100, 500, 500, C.VPC, gricon="group_vpc2")
+            d.subnet("sn", 300, 180, 360, 300, "public", az="1a, 1c")
+        getattr(d, draw)("x", shape, label, x, 300, C.NETWORK if draw == "icon" else C.STORAGE, az=az)
+        if asked:
+            d.asked("zone-outside-vpc", "internet gateway にも AZ を書いて")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "zone-outside-vpc")]
+    igw = ("internet_gateway", "internet<div>gateway</div>", 176)
+    hit = found("igw", *igw, az="1a, 1c")
+    assert len(hit) == 1 and "x ('internet gateway (2AZ)') stands on the border of a VPC" in hit[0] and "take its az= out" in hit[0]
+    assert not found("igw-plain", *igw) and not found("igw-asked", *igw, az="2AZ", asked=True)
+    assert "stands outside the VPC" in found("s3", "s3", "Amazon S3", 800, az="3AZ", draw="service")[0]
+    assert found("one-zone", "s3", "Amazon S3", 800, az="1aのみ", draw="service")
+    assert found("by-hand", "s3", "Amazon S3<div>ap-northeast-1a</div>", 800, draw="service")
+    # in the VPC, in a tier or in the band before it, a zone is right
+    assert not found("nat", "nat_gateway", "NAT gateway", 450, az="1a, 1c")
+    assert not found("attachment", "transit_gateway_attachment", "Transit Gateway<div>attachment</div>", 220, az="1a, 1c")
+    # two Regions, the second drawn without its VPC: nothing says that the replica stands outside one
+    d = Diagram(width=1700, height=700)
+    for i, x in enumerate((40, 860)):
+        d.group("region%d" % i, "ap-northeast-%d" % (1 + 2 * i), x, 40, 780, 600, C.REGION, gricon="group_region", dashed=1)
+        d.service("db%d" % i, "aurora", "Amazon Aurora", x + 350, 320, C.DATABASE, az="1a, 1c")
+    d.group("vpc", "VPC", 100, 120, 660, 480, C.VPC, gricon="group_vpc2")
+    d.service("s3", "s3", "Amazon S3", 52, 480, C.STORAGE, az="3AZ")             # in the Region whose VPC is drawn
+    d.save(tmp_path / "two-regions.drawio")
+    assert [f[2].split(" ")[0] for f in _findings(tmp_path / "two-regions.drawio", "W", "zone-outside-vpc")] == ["s3"]
+    # a page that draws no VPC tells nothing, and a number with a letter is no zone
+    assert not found("no-vpc", "instance2", "Amazon EC2", 450, az="1a", vpc=False)
+    for i, text in enumerate(("Amazon S3<div><i>動画 (4k)</i></div>", "Amazon S3<div>(2x)</div>", "Amazon S3<div>(3 AZ 冗長)</div>")):
+        assert bool(found("text%d" % i, "s3", text, 800, draw="service")) == ("AZ" in text), text
 
 
 def test_a_container_grid_refuses_what_it_cannot_draw():
@@ -1472,6 +1649,98 @@ def test_lint_names_the_current_stencil_for_a_superseded_one(tmp_path):
         assert "`%s`" % old in icons_md and "`%s`" % new in icons_md, (old, new)
     ok = _tiny(tmp_path, "current", ("quick_suite", "Amazon Quick<div><i>可視化</i></div>", C.SECURITY, "service"))
     assert not _findings(ok, "E") and not _findings(ok, "W")
+
+
+def test_lint_names_the_call_for_a_stencil_without_a_picture(tmp_path):
+    """The registry keeps `iam`, `kms`, `iam_role` ... for old generators, and each is an empty square in the render."""
+    registry = Diagram.registry()
+    resource_only = lintmod.load_resource_only()
+    icons_md = (SKILL / "reference" / "icons.md").read_text(encoding="utf-8")
+    for old, call in lintmod.EMPTY.items():
+        form, new = re.fullmatch(r'(service|icon)\("(\w+)"\)', call).groups()
+        assert {old, new} <= registry and new not in lintmod.EMPTY and new not in lintmod.SUPERSEDED, (old, new)
+        assert form == "icon" or new not in resource_only, "%s is line art: icon()" % new
+        assert "`%s`" % old in icons_md and re.search(r'[`"]%s[`"]' % new, icons_md), (old, new)
+    for form in ("service", "icon"):
+        d = Diagram(width=4200, height=300)
+        for i, old in enumerate(lintmod.EMPTY):
+            getattr(d, form)("x%d" % i, old, "X", 60 + 250 * i, 100, C.SECURITY)
+        out = tmp_path / (form + ".drawio")
+        d.save(out)                                             # still builds: the names stay in the registry
+        hits = [f[2] for f in _findings(out, "W", "stencil-empty")]
+        assert len(hits) == len(lintmod.EMPTY) and not _findings(out, "E")
+        assert all(any(old in h and "use " + call in h for h in hits) for old, call in lintmod.EMPTY.items())
+    ok = _tiny(tmp_path, "role", ("role", "IAM role<div><i>実行ロール</i></div>", C.SECURITY, "icon"))
+    assert not _findings(ok, "W", "stencil-empty")
+
+
+def test_probe_says_what_to_use_instead(tmp_path):
+    r = _py(SCRIPTS / "probe.py", "--grep", "iam")
+    line = next(x for x in r.stdout.splitlines() if x.startswith("iam_role "))
+    assert "no picture" in line and 'icon("role")' in line, r.stdout
+    r = _py(SCRIPTS / "probe.py", "--grep", "certificate_manager")
+    notes = {x.split()[0]: x for x in r.stdout.splitlines()}
+    assert "use certificate_manager_3" in notes["certificate_manager"]
+    assert notes["certificate_manager_3"].endswith("]")
+
+
+def test_lint_finds_a_service_in_a_colour_that_is_not_its_own(tmp_path):
+    """L2 revise-existing added AWS WAF in the purple of the CloudFront beside it, and the build was clean."""
+    def found(name, shape, colour, asked=False, draw="service"):
+        d = Diagram(width=600, height=400)
+        getattr(d, draw)("x", shape, "X", 200, 150, colour)
+        if asked:
+            d.asked("service-colour", "アイコンはすべて灰色で")
+        out = tmp_path / (name + ".drawio")
+        d.save(out)
+        return [f[2] for f in _findings(out, "W", "service-colour")]
+    hit = found("waf-purple", "waf", C.NETWORK)
+    assert len(hit) == 1 and "waf is drawn in #8C4FFF" in hit[0] and "C.SECURITY (#DD344C)" in hit[0]
+    assert not found("waf-red", "waf", C.SECURITY)
+    assert "C.DATABASE / C.DEV_TOOLS (#C925D1)" in found("build-orange", "codebuild", C.COMPUTE)[0]
+    assert found("navy", "s3", C.DARK)                                      # a theme-aware pair counts by its first value
+    assert not found("grey-as-asked", "s3", C.GRAY, asked=True)
+    # AWS files it under Networking, draw.io and the examples under Application Integration
+    assert not found("api-pink", "api_gateway", C.APP_INT) and not found("api-purple", "api_gateway", C.NETWORK)
+    # the earlier name of a service is judged by the name that replaces it: the other W asks for quick_suite, in red
+    assert not found("old-name", "quicksight", C.SECURITY) and "C.SECURITY" in found("old-name-2", "quicksight", C.NETWORK)[0]
+    # no official square to compare with: a part of a service, and a name of a category the package does not have
+    assert not found("line-art", "waf_rule", C.NETWORK, draw="icon") and not found("retired", "robomaker", C.STORAGE)
+
+
+def test_the_registry_holds_the_official_colours():
+    """`categories.*.fillColor` used to be the palette of the draw.io sidebar, wrong for ten categories, and one
+    category was written twice - a reader sees the second."""
+    def once(pairs):
+        keys = [k for k, _ in pairs]
+        assert len(keys) == len(set(keys)), [k for k in keys if keys.count(k) > 1]
+        return dict(pairs)
+    text = (SKILL / "reference" / "aws4-shapes.json").read_text(encoding="utf-8")
+    cats = json.loads(text, object_pairs_hook=once)["categories"]
+    values = {getattr(C, k) for k in lintmod.SERVICE_COLOURS}
+    for name, v in cats.items():
+        assert v["fillColor"] in values or v["fillColor"] is None or name in ("groups", "sub_resources"), (name, v["fillColor"])
+    colours = lintmod.load_service_colours()
+    # the table of icons.md, by stencil name
+    for constant, names in {
+        "COMPUTE": "ec2 lambda fargate elastic_beanstalk batch ecs eks ecr elemental_medialive",
+        "DATABASE": "rds aurora dynamodb elasticache documentdb_with_mongodb_compatibility neptune memorydb_for_redis "
+                    "database_migration_service",
+        "STORAGE": "s3 elastic_block_store elastic_file_system fsx backup cost_explorer snowball",
+        "NETWORK": "vpc elastic_load_balancing route_53 cloudfront transit_gateway direct_connect site_to_site_vpn client_vpn "
+                   "vpc_privatelink global_accelerator kinesis_data_streams kinesis_data_firehose glue athena lake_formation "
+                   "elasticsearch_service managed_streaming_for_kafka emr redshift sagemaker_2",
+        "AIML": "bedrock bedrock_agentcore sagemaker comprehend rekognition_2 textract transcribe polly lex datasync "
+                "transfer_family workspaces",
+        "SECURITY": "identity_and_access_management key_management_service cognito waf shield certificate_manager_3 "
+                    "secrets_manager directory_service guardduty amplify quick_suite simple_email_service connect",
+        "APP_INT": "api_gateway eventbridge sqs sns step_functions appflow mq cloudwatch_2 systems_manager cloudtrail config "
+                   "cloudformation organizations",
+        "DEV_TOOLS": "codepipeline codebuild codedeploy codecommit codeartifact xray",
+        "IOT": "iot_core greengrass iot_sitewise",
+    }.items():
+        for n in names.split():
+            assert getattr(C, constant) in colours[n], (constant, n, colours.get(n))
 
 
 def test_lint_flags_a_line_art_name_drawn_as_a_service_tile(tmp_path):
@@ -2055,6 +2324,14 @@ def test_endpoint_fan_out_ignores_targets_that_are_not_regional_services(tmp_pat
     assert not _findings(out, check="endpoint-fan-out")
 
 
+def test_the_description_fits_the_skill_listing():
+    """Claude Code cuts `description` at 1,536 characters in the listing Claude reads to decide whether to call the
+    skill (https://code.claude.com/docs/en/skills), and the last sentences hold rules the conversation has to see."""
+    front = (SKILL / "SKILL.md").read_text(encoding="utf-8").split("---")[1]
+    description = json.loads(re.search(r"(?m)^description: (\".*\")$", front).group(1))
+    assert len(description) <= 1536, len(description)
+
+
 def test_docs_state_the_same_pillow_floor_as_requirements():
     """SKILL.md, the README and docs/versioning.md each tell the reader which
     Pillow to install; skills/draw/scripts/requirements.txt is the one pip reads."""
@@ -2104,6 +2381,8 @@ def test_pinned_stencils_are_all_in_the_registry():
     xml = (local[1] / "aws4.xml").read_text(encoding="utf-8")
     names = {n.lower().replace(" ", "_") for n in re.findall(r'<shape[^>]*\bname="([^"]+)"', xml)}
     assert not names - Diagram.registry()
+    # and lint knows every name that has no picture behind it; the last three are parts of a style, not icons
+    assert Diagram.registry() - names - {"group", "resourceIcon", "productIcon"} == set(lintmod.EMPTY)
 
 
 def test_build_check_reports_the_environment():

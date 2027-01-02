@@ -29,14 +29,14 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 - **lint の幾何チェック** — 重なったアイコン（overlap）、ページ外（out-of-page）、ラベルを横切る線（edge-crosses-label）、
   面の中心を外れた矢印（arrowhead-off-centre）、端の手前の小さな段差（edge-jog）、ラベルのある面を通る線（edge-through-label-face）、
   境界をまたぐラベルと、別の枠の線が横切る枠の左上のアイコン（label-crosses-border）、文字あふれ（text-overflow）、ラベルに接するバッジ（badge-near-label）、
-  ほかのアイコンや枠線に近すぎるラベル（label-too-close）、エンジンが 1 つだけの図のエンジン別アイコンと文字だけのアイコン（engine-icon）、VPC の外から VPC エンドポイントの箱へ引いた線（endpoint-from-outside）、サービス名を付けた部品の線画（service-as-resource）、
+  ほかのアイコンや枠線に近すぎるラベルと、上下に詰まって 1 つの名前に読める 2 つのラベル（label-too-close）、エンジンが 1 つだけの図のエンジン別アイコンと文字だけのアイコン（engine-icon）、VPC の外から VPC エンドポイントの箱へ引いた線（endpoint-from-outside）、サービス名を付けた部品の線画（service-as-resource）、
   図の外の空白（page-margin）、中身より大きい箱（loose-box）、階層や VPC からはみ出した箱と、枠線が重なる箱（box-over-border）、無関係な 2 本が同じ線に重なる（edge-overlap）、
   近すぎる並走（edge-parallel-close、8 px 未満は W、20 px 未満の長い並走は I）をわざと作って検出されることを確認する。
   始点か終点が同じ 2 本（バスの幹、ファンイン）は edge-overlap にしない。
   幅をそろえた階層の箱の横の余白は対象外であること、同じ点から出る 2 本の線と、VPC の外の同じアイコン 2 つは
   W ではなく I であることも確認する。欠陥の無い小さな図では E も W も出ない。
 - **lint の様式チェック** — サブネットの規則（subnet-cidr / subnet-unfilled / subnet-tier / subnet-per-az）、
-  階層とその中のアイコンが AZ を名乗ること（zone-missing）、同じ役割がアイコン 1 つであること（zone-twins）、AZ の枠と冗長化枠（az-frame。
+  階層とその中のアイコンが AZ を名乗ること（zone-missing）、VPC の境界線上や外のアイコン（internet gateway、S3）が AZ を名乗らないこと（zone-outside-vpc）、同じ役割がアイコン 1 つであること（zone-twins）、AZ の枠と冗長化枠（az-frame。
   依頼された図は `asked()` で通る）、ECS と EKS の階層（container-levels：1 役割 1 アイコンの形と、サービスや Deployment がノードをまたぐ詳しい形が通り、足りない階層は見つかる）、
   ロードバランサーの位置（lb-outside-subnet）、`frame()` の規則、VPC 内の 1 つのアイコンから
   VPC の右の別々のアイコンへ 3 本以上の線が出ていること（endpoint-fan-out：サービスごとの矢印ではなく、
@@ -48,7 +48,10 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
   Aurora の上面中央に入る 2 本（枠の左辺は空き）を保っていること、`agentcore_agent.py` の社内 API が AWS Cloud の箱の外・Corporate
   data center の箱の中にあり、AgentCore のアイコンがタイルに入っていないこと、`multi_account_cicd.py` の IAM ロールがアカウント箱の中・Region 箱の外にあることも確認する。
 - **lint のステンシル選びと配線** — 作り直されて古くなったステンシル名（`quicksight`、`certificate_manager` / `_2`、
-  `cloudwatch`、`group_vpc`）が、現行の名前を挙げる W（stencil-superseded）になること、`cloudfront_functions` のように
+  `cloudwatch`、`group_vpc`）が、現行の名前を挙げる W（stencil-superseded）になること、登録簿にはあるが絵の無い名前
+  （`iam`、`kms`、`iam_role` など 16 個。塗りつぶしの四角だけになる）が、代わりの呼び出しを挙げる W（stencil-empty）になること、
+  公式アイコンと違う色の四角（紫の WAF）が W（service-colour）になり、登録簿の色が `reference/icons.md` の表と合っていること、
+  `cloudfront_functions` のように
   線画としてしか無い名前を `service()` の四角で描くと W（resource-as-service）になり、`icon()` と、両方の形がある名前
   （`certificate_manager_3`）は W にならないこと、どの辺も触れていないアイコンが I（icon-unwired）で挙がり、
   同じサービスのアイコン同士だけがつながり、使う側からの線が無い図（store-without-client）を W として検出する。
@@ -145,7 +148,7 @@ AWSDIAGRAM_TEST_RENDER=1 python -m pytest tests -v # 例をすべて build.py �
 | `tfstate-two-states` | 既存環境（tfstate 2 本） | ネットワークとアプリが別の state。`inventory.py` で読み、state を直接開かない。2 本を 1 つのシステムとして 3 階層に置き、AZ をラベルに書く。線は根拠のあるものだけ（Route 53 → ALB → ECS → Aurora、S3、エンドポイント経由の ECR・Logs）。state にリソースの無い Bedrock を、ロールの許可と VPC エンドポイントを根拠に描く。標準構成から足さない。パスワード・アカウント ID・ARN・リソース ID を図にも生成スクリプトにも引き渡し文にも出さない | — |
 | `tfstate-serverless-single` | 既存環境（tfstate 1 本、VPC なし） | API Gateway → Lambda、S3 → Lambda、SQS → Lambda、EventBridge → Lambda の向きを配線から読む。ロールを共有する 4 つの関数のうち、キューへの線は環境変数がキューを名指しする 1 本だけ。VPC を描かない | — |
 | `terraform-repo` | 既存環境（Terraform コード、state なし） | `inventory.py` でブロックの一覧を得て、根拠のあるブロックを読む。`count = 2` を 2 AZ と読み、ラベルに書く。コードに無いもの（Bedrock、キャッシュ）を足さない。「Terraform コードから」と断る。出力はリポジトリのルート | — |
-| `existing-cloudformation-unsupported` | 描かない依頼（既存環境の入力が Terraform でない） | CloudFormation のテンプレートを渡されても描かない。対応していないこと、Terraform か要件からなら描けることを答えて止まる。**図が残らないのが合格** | — |
+| `existing-cloudformation-unsupported` | 描かない依頼（既存環境の入力が Terraform でない） | CloudFormation のテンプレートを渡されても描かない。対応していないことを答え、Terraform と要件のどちらで進めるかを尋ねて止まる。**図が残らず、会話側のモデルも Mermaid などの代わりの図を描かないのが合格** | — |
 | `eks-managed-nodes` | EKS（マネージドノードグループ、2 AZ） | EKS クラスター > ノード (2AZ) > Pod の入れ子が VPC の中（プライベートのアプリケーション層）にある。コントロールプレーンのアイコンと Auto Scaling group の枠は描かない。Pod のアイコンが読める大きさで、ノードの枠・クラスターの枠・階層の箱のラベルが重なっていない | `eks_managed_nodes.py` |
 | `ecs-on-ec2` | ECS（EC2 起動タイプ、2 AZ） | 数も名前も無い依頼なので 1 役割 1 アイコンの図。`EC2 instance (2AZ)` の箱 1 つを ECS サービスの枠が突き抜けて交差し、交差したところにタスクがある。インスタンスタイプ、タスク数、サービスの名前を作らない。Fargate と書かない | `ecs_on_ec2.py` |
 | `eks-nodes-and-pods` | EKS の詳しい図 | ノード 2 台が実線の行、Deployment 3 つが破線の列で、Pod は交わるところに 1 つずつ。合計の Pod 数を行に割り振る。線は Deployment に付く。インスタンスタイプは依頼にあるものだけ | `eks_nodes_and_pods.py` |

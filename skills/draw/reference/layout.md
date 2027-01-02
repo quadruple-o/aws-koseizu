@@ -115,7 +115,8 @@ to fit a slide or a README, and they say nothing. `lint.py` reports
 nearest thing inside it), `box-over-border` (a box that sticks out of the tier
 or VPC it stands in, or has a side on its border) and `label-too-close` (the name of a box or of an edge less
 than 12 px from an icon, the name of a box less than 10 px from the border of a box
-inside it, or any label less than 6 px from another icon or a border).
+inside it, any label less than 6 px from another icon or a border, or two labels one
+above the other less than 12 px apart, which read as one name).
 
     page            title at (40, 30) and the rule at 160 as `title()` draws
                     them; the outermost box 30 px under the rule; the canvas
@@ -247,9 +248,11 @@ the zones' **names**; the builder writes the label and does the counting:
 - The names are the Region's, without its prefix: `1a, 1c, 1d` in ap-northeast-1,
   `3a, 3b, 3c` in ap-northeast-3, `1a, 1b, 1c` in us-east-1.
 - An icon inside a box that says the zones (the Pod in its Node) does not repeat
-  them; an icon on the VPC border or outside the VPC has none.
+  them.
+- **Only what stands in a VPC is in a zone.** The internet gateway on the border
+  belongs to the whole VPC, S3 to the Region, CloudFront to neither: no `az=`.
 
-`lint.py` reports `zone-missing` and `zone-twins`.
+`lint.py` reports `zone-missing`, `zone-outside-vpc` and `zone-twins`.
 
 ## One icon per role
 
@@ -512,7 +515,10 @@ name, so the reader still sees which they are; it is the path that is drawn once
                     240 in the example). A group of one service is still
                     boxed - the label is what says "over a VPC endpoint"
     icons           one column, ~104 px apart, the first 80 px under the box's
-                    top, as in any stage box (the `nw` badge sits outside the corner)
+                    top, as in any stage box (the `nw` badge sits outside the corner).
+                    Where one label stands below its icon and the next one above
+                    (an edge enters from below), ~150 px with labels of two lines,
+                    ~190 px with three: both labels and 12 px fit between the icons
     centring        the box is centred VERTICALLY on the ECS service frame (the
                     EKS cluster frame, the calling icon), so the arrow is a
                     straight horizontal line
@@ -977,8 +983,13 @@ The ECS service frame has its own label in the corner and so all four face
 centres free: requests at the top, the database path at the bottom, the endpoint
 arrow at the right, a pipeline's deploy edge at the LEFT.
 
-Two arrowheads on one face centre are right only as a fan-in that shares the
-last segment (review-checklist item 5); anything else takes another face.
+Arrowheads that come in on one face all end at its centre, as a fan-in that
+shares the last segment: every line turns into that run at the same x, as at `X_BUS`
+in `examples/existing_overview.py`. One exception: when a line from above AND a
+line from below join a line that runs straight through, turn them in 24 px or more
+apart, for at one x the three make a cross, and it reads as two lines that pass each
+other. Dashed lines do not join a fan-in (two dash phases on one run smear): they
+take another face, and so does an arrowhead that has no segment to share.
 Never route an edge through the face its label sits on: lint reports
 `edge-through-label-face`.
 

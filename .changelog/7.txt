@@ -1,0 +1,23 @@
+```release-note:feature
+lint に検査を 3 つ足しました。`service-colour` は公式アイコンと違う色で描いたサービス（CloudFront の隣で紫になった AWS WAF など）、`stencil-empty` は名前だけあって絵の無いステンシル（`iam`、`kms`、`iam_role` など 16 個。塗りつぶしの四角だけになる）、`zone-outside-vpc` は VPC の境界線上や外にあるのに AZ を書いたアイコン（internet gateway や Amazon S3 の `(2AZ)`）を報告します。
+```
+
+```release-note:enhancement
+`label-too-close` は、上下に詰まって 1 つの名前に読める 2 つのラベルも報告します。
+```
+
+```release-note:enhancement
+大規模な環境の概要図には、1 つしか無いリソース（シークレットなど）の名前も書きません。名前は、描き終えたときの説明に載せます。
+```
+
+```release-note:bug
+CloudFormation や CDK から既存環境を描くよう頼むと、対応していないと答えたあとに、Claude が代わりの Mermaid の図を描いて返すことがありました。スキルは Terraform と要件のどちらで進めるかを尋ね、Claude には代わりの図を描かずにその質問を伝えるよう頼みます。
+```
+
+```release-note:bug
+サービスの色の案内を、公式のアイコンに合わせて直しました。AWS DMS はデータベースの色（`#C925D1`）です。AWS Lake Formation、Amazon SES、Amazon Connect の色も案内に加えました。
+```
+
+```release-note:bug
+lint の助言のうち、そのとおりに直しても警告が残った 2 つを直しました。`loose-box` は、サブネットの枠を狭める幅を、名前に線が重ならず標準の幅（600 px）も割らない数字で示します。`arrowhead-off-centre` は、同じ面に複数の矢印が入るとき、面の中心で束ねるよう案内します。
+```
