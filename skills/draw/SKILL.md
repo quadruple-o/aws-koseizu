@@ -67,7 +67,8 @@ d.asked("subnet-cidr", "サブネットに CIDR も書いてください")
 ```
 
 `reference/layout.md` → "When the request asks for something else" has the common wishes and how each is drawn. A W the
-request does not ask for is a slip of yours: fix the drawing, never declare it. Two things stay out even when asked for,
+request does not ask for is a slip of yours: fix the drawing, never declare it (one exception:
+what a diagram that you revise already had, step 1). Two things stay out even when asked for,
 and the hand-over says so: secrets, and text that passes the page off as an AWS publication (`reference/style.md` →
 "Branding").
 
@@ -208,11 +209,13 @@ An older generator may put a versioned plugin path on `sys.path`
 `build.py` builds with its own builder anyway and prints a NOTE naming that
 line. Delete the line. **Change what the request asks for and leave the rest of
 the picture as it is**: a diagram with Availability Zone frames, redundancy boxes,
-tier names on its subnets, ECS as one icon or a pink API Gateway (`C.APP_INT`) was
-drawn in an earlier style, and it keeps them unless the request asks for the current
-one: leave its `subnet()` calls without `az=` and its colours as they are, and declare
-each check the build then names (`d.asked("az-frame", "既存の図のまま")`,
-`d.asked("service-colour", "既存の図のまま")`). A `d.asked(..)` line whose reason the change takes
+tier names on its subnets, ECS as one icon or a service in the colour of an earlier
+version (API Gateway in pink, `C.APP_INT`) was drawn in an earlier style, and it keeps
+them unless the request asks for the current one: leave its `subnet()` calls without
+`az=` and its colours as they are, and declare each check that the build then names for
+what was there before you (`d.asked("az-frame", "既存の図のまま")`,
+`d.asked("service-colour", "既存の図のまま")`). The declaration silences that check for the
+whole picture, so look up the colour of every service you add in `reference/icons.md`. A `d.asked(..)` line whose reason the change takes
 away goes too: a NOTE from the build names each one that matches nothing any more.
 No generator? Rebuild one from the extracted XML (every cell is a direct child
 of the layer with absolute geometry, so it maps one-to-one onto builder

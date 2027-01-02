@@ -1,5 +1,5 @@
 ```release-note:note
-Amazon API Gateway のアイコンの色が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が求めないかぎり、桃色の API Gateway も元のまま残します。
+Amazon API Gateway のアイコンの色が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドでき、桃色の API Gateway は lint が `service-colour` の警告で知らせます。既存の図を直すときは、依頼が求めないかぎり、アイコンの色も元のまま残します。
 ```
 
 ```release-note:breaking-change
