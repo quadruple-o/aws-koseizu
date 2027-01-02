@@ -2579,17 +2579,22 @@ def test_viewer_pr_leaves_everything_alone_when_there_is_nothing_to_do(tmp_path,
 
 
 def test_pin_viewer_tries_a_download_again(monkeypatch):
+    import http.client
     import io
-    pv, answers, waited = _pin_viewer(), [OSError("403"), io.BytesIO(b"the file")], []
+    cut_off = http.client.IncompleteRead(b"the")
+    pv, answers, waited = _pin_viewer(), [OSError("403"), cut_off, io.BytesIO(b"the file")], []
 
     def urlopen(*a, **k):
         answer = answers.pop(0)
-        if isinstance(answer, OSError):
+        if isinstance(answer, Exception):
             raise answer
         return answer
     monkeypatch.setattr(pv.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(pv.time, "sleep", waited.append)
-    assert pv.get("https://example.invalid/x") == b"the file" and waited == [pv.PAUSES[0]]
+    assert pv.get("https://example.invalid/x") == b"the file" and waited == list(pv.PAUSES)
+    answers[:] = [cut_off] * 3
+    with pytest.raises(pv.Problem, match="could not fetch"):
+        pv.get("https://example.invalid/x")
 
 
 def test_pin_viewer_refuses_a_name_that_is_not_one(tmp_path, monkeypatch):

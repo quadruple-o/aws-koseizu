@@ -29,6 +29,7 @@ import argparse
 import bisect
 import hashlib
 import html
+import http.client
 import json
 import re
 import subprocess
@@ -80,7 +81,7 @@ def get(url: str) -> bytes:
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 return r.read()
-        except OSError as e:        # URLError and HTTPError are both one
+        except (OSError, http.client.HTTPException) as e:       # refused (URLError and HTTPError are both an OSError), or cut off
             if pause is None:
                 raise Problem("could not fetch %s: %s" % (url, e)) from e
             time.sleep(pause)
