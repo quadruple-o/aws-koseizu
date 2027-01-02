@@ -143,7 +143,6 @@
     "application_integration": {
       "fillColor": "#E7157B",
       "shapes": [
-        "api_gateway",
         "appflow",
         "application_integration",
         "appsync",
@@ -299,7 +298,6 @@
         "application_discovery_service",
         "cloudendure_migration",
         "data_transfer_terminal",
-        "database_migration_service",
         "datasync",
         "mainframe_modernization",
         "migration_and_transfer",

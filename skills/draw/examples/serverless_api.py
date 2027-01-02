@@ -123,7 +123,7 @@ d.icon("ic-client", "mobile_client", "利用者<div><i>モバイルアプリ</i>
 # row looking jumbled, so the row shares one label position.
 d.service("ic-cf", "cloudfront", "Amazon CloudFront", C2, Y_B, C.NETWORK, label_above=True)
 d.service("ic-apigw", "api_gateway", "Amazon API Gateway<div><i>REST API（リージョン型）</i></div>",
-          C3, Y_B, C.APP_INT, label_above=True)
+          C3, Y_B, C.NETWORK, label_above=True)      # AWS files it under Networking & Content Delivery
 d.service("ic-lambda-api", "lambda", "AWS Lambda<div><i>API ハンドラー</i></div>", C4, Y_B, C.COMPUTE,
           label_above=True)
 d.service("ic-ddb", "dynamodb", "Amazon DynamoDB", C5, Y_B, C.DATABASE, label_above=True)

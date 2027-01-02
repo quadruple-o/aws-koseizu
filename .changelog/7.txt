@@ -1,3 +1,11 @@
+```release-note:note
+Amazon API Gateway のアイコンの色が変わるので MAJOR です。前の版で作った生成スクリプトはそのままビルドできます。既存の図を直すときは、依頼が求めないかぎり、桃色の API Gateway も元のまま残します。
+```
+
+```release-note:breaking-change
+Amazon API Gateway を、公式アイコンと同じ紫（`#8C4FFF`）で描きます。AWS の公式アイコン集では「Networking & Content Delivery」に入っています。前の版は EventBridge や SQS と同じ桃色（`#E7157B`）でした。作例ページのサーバーレス API の図も新しい色にしました。
+```
+
 ```release-note:feature
 lint に検査を 3 つ足しました。`service-colour` は公式アイコンと違う色で描いたサービス（CloudFront の隣で紫になった AWS WAF など）、`stencil-empty` は名前だけあって絵の無いステンシル（`iam`、`kms`、`iam_role` など 16 個。塗りつぶしの四角だけになる）、`zone-outside-vpc` は VPC の境界線上や外にあるのに AZ を書いたアイコン（internet gateway や Amazon S3 の `(2AZ)`）を報告します。
 ```
@@ -15,7 +23,7 @@ CloudFormation や CDK から既存環境を描くよう頼むと、対応して
 ```
 
 ```release-note:bug
-サービスの色の案内を、公式のアイコンに合わせて直しました。AWS DMS はデータベースの色（`#C925D1`）です。AWS Lake Formation、Amazon SES、Amazon Connect の色も案内に加えました。
+ほかのサービスの色の案内も、公式のアイコンに合わせて直しました。AWS DMS はデータベースの色（`#C925D1`）です。AWS Lake Formation、Amazon SES、Amazon Connect の色も案内に加えました。
 ```
 
 ```release-note:bug

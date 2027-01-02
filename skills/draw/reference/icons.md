@@ -84,10 +84,10 @@ values per category (W `service-colour`).
 | `C.COMPUTE` | `#ED7100` | EC2, Lambda, Fargate, Elastic Beanstalk, Batch; Containers: ECS, EKS, ECR; also Media Services |
 | `C.DATABASE` | `#C925D1` | RDS, Aurora, DynamoDB, ElastiCache, DocumentDB, Neptune, MemoryDB, DMS |
 | `C.STORAGE` | `#7AA116` | S3, EBS (`elastic_block_store`), EFS (`elastic_file_system`), FSx, AWS Backup; also Cloud Financial Management |
-| `C.NETWORK` | `#8C4FFF` | VPC, Elastic Load Balancing, Route 53, CloudFront, Transit Gateway, Direct Connect, Site-to-Site VPN, Client VPN, PrivateLink, Global Accelerator; Analytics: Kinesis Data Streams, Data Firehose, Glue, Athena, Lake Formation, OpenSearch Service, MSK, EMR, Redshift, and the unified Amazon SageMaker platform (`sagemaker_2`) |
+| `C.NETWORK` | `#8C4FFF` | VPC, Elastic Load Balancing, Route 53, CloudFront, Transit Gateway, Direct Connect, Site-to-Site VPN, Client VPN, PrivateLink, Global Accelerator, API Gateway; Analytics: Kinesis Data Streams, Data Firehose, Glue, Athena, Lake Formation, OpenSearch Service, MSK, EMR, Redshift, and the unified Amazon SageMaker platform (`sagemaker_2`) |
 | `C.AIML` | `#01A88D` | Bedrock, Bedrock AgentCore, SageMaker AI (`sagemaker`), Comprehend, Rekognition, Textract, Transcribe, Polly, Lex; also Migration (DataSync, Transfer Family) and End User Computing (WorkSpaces) |
 | `C.SECURITY` | `#DD344C` | IAM, KMS, Cognito, WAF, Shield, Certificate Manager, Secrets Manager, Directory Service, GuardDuty; also Amplify (Front-End Web & Mobile) and Amazon Quick, SES and Connect (Business Applications) |
-| `C.APP_INT` | `#E7157B` | API Gateway, EventBridge, SQS, SNS, Step Functions, AppFlow, Amazon MQ; Management & Governance: CloudWatch, Systems Manager, CloudTrail, Config, CloudFormation, Organizations |
+| `C.APP_INT` | `#E7157B` | EventBridge, SQS, SNS, Step Functions, AppFlow, Amazon MQ; Management & Governance: CloudWatch, Systems Manager, CloudTrail, Config, CloudFormation, Organizations |
 | `C.DEV_TOOLS` | `#C925D1` | CodePipeline, CodeBuild, CodeDeploy, CodeCommit, CodeArtifact, X-Ray (`xray`) — same value as Database |
 | `C.IOT` | `#7AA116` | IoT Core, IoT Greengrass, IoT SiteWise, and the `sensor` / `iot_thing_*` line art — same value as Storage |
 
@@ -117,7 +117,8 @@ thing" lists the near misses.
 | MSK | `managed_streaming_for_kafka` S; `msk_amazon_msk_connect` R | |
 | SageMaker | `sagemaker` S = SageMaker AI (`C.AIML`); `sagemaker_2` S = the unified Amazon SageMaker platform (`C.NETWORK`) | Two products, two glyphs |
 | Bedrock, AgentCore | `bedrock` S, `bedrock_agentcore` S | AgentCore has no resource icons: one square per capability, labelled "AgentCore Runtime"; see "One service, many instances" |
-| API Gateway, EventBridge, SQS, SNS, Step Functions, AppFlow | same names S; `eventbridge_scheduler`, `eventbridge_pipes`, `queue`, `topic` R | `C.APP_INT` |
+| API Gateway | `api_gateway` S | `C.NETWORK`: AWS files it under Networking & Content Delivery, not with EventBridge and SQS |
+| EventBridge, SQS, SNS, Step Functions, AppFlow | same names S; `eventbridge_scheduler`, `eventbridge_pipes`, `queue`, `topic` R | `C.APP_INT` |
 | CloudWatch, Systems Manager, CloudTrail | `cloudwatch_2` S, `systems_manager` S, `cloudtrail` S; `cloudwatch_logs`, `cloudwatch_synthetics` R | `C.APP_INT`; plain `cloudwatch` is the older glyph |
 | Cognito, WAF, Shield, Secrets Manager, Amplify | same names S | `C.SECURITY` |
 | GuardDuty, Security Hub, Inspector, Macie, Detective | `guardduty` S, `security_hub` S, `inspector` S, `macie` S, `detective` S | `C.SECURITY`; in the 「監査とセキュリティ」 box with Config (`config` S) and CloudTrail, see layout.md |
@@ -357,8 +358,9 @@ the diagram matters, compare:
 - 2027-01-02: the registry's `fillColor` now holds the package's values and its
   categories follow the package (the draw.io sidebar differs for ten of them); the
   same package again, all 305 service icons compared by name. It files API Gateway
-  under Networking (`#8C4FFF`) and DMS under Databases; draw.io, and the examples here,
-  keep API Gateway in `C.APP_INT`, so lint accepts both colours for it.
+  under Networking & Content Delivery only (`#8C4FFF`) and DMS under Databases only
+  (`#C925D1`); so do the tables above, the examples and lint from version 3.0.0 on.
+  The draw.io sidebar still has API Gateway in pink, as version 2 drew it.
 - AgentCore: one stencil (`bedrock_agentcore`), one official service icon
   (`Arch_Amazon-Bedrock-AgentCore`), no resource icons. Of 18 AWS blog and
   Solutions Guidance diagrams looked at on 2026-12-10 (published Jun–Dec 2026),

@@ -912,6 +912,24 @@ def test_the_fixture_of_version_1_builds_with_the_note(tmp_path):
     assert r.returncode == 0 and len(re.findall(r"^NOTE: .*the label says the tier", r.stdout, re.M)) == 1, r.stdout
 
 
+def test_a_diagram_of_version_2_keeps_its_pink_api_gateway(tmp_path):
+    """API Gateway became purple in version 3. A generator of version 2 still builds, and a revision that is about
+    something else declares the colour and leaves it (SKILL.md "Revising an existing diagram?")."""
+    gen = tmp_path / "orders-api.py"
+    body = ("from awsdiagram import C, Diagram\n"
+            "d = Diagram(width=900, height=400, plain=True)\n"
+            "d.group('cloud', 'AWS Cloud', 40, 40, 820, 320, C.LINE, gricon='group_aws_cloud')\n"
+            "d.service('api', 'api_gateway', 'Amazon API Gateway', 180, 180, C.APP_INT)\n"
+            "d.service('fn', 'lambda', 'AWS Lambda', 640, 180, C.COMPUTE)\n"
+            "d.edge('e', 'api', 'fn', (1, 0.5), (0, 0.5))\n%sd.save()\n")
+    gen.write_text(body % "", encoding="utf-8")
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0 and re.search(r"W service-colour +api: api_gateway is drawn in #E7157B", r.stdout), r.stdout
+    gen.write_text(body % "d.asked('service-colour', '既存の図のまま')\n", encoding="utf-8")
+    r = _py(SCRIPTS / "build.py", gen, "--lint-only")
+    assert r.returncode == 0 and "W service-colour" not in r.stdout and "I service-colour" in r.stdout, r.stdout
+
+
 def test_a_container_grid_one_row_and_the_side_exit():
     """Names without numbers are one row for all the zones; an icon beside such a low cluster may stand under it."""
     g = ContainerGrid("ecs", 140, 160)
@@ -1700,8 +1718,12 @@ def test_lint_finds_a_service_in_a_colour_that_is_not_its_own(tmp_path):
     assert "C.DATABASE / C.DEV_TOOLS (#C925D1)" in found("build-orange", "codebuild", C.COMPUTE)[0]
     assert found("navy", "s3", C.DARK)                                      # a theme-aware pair counts by its first value
     assert not found("grey-as-asked", "s3", C.GRAY, asked=True)
-    # AWS files it under Networking, draw.io and the examples under Application Integration
-    assert not found("api-pink", "api_gateway", C.APP_INT) and not found("api-purple", "api_gateway", C.NETWORK)
+    # the draw.io sidebar and version 2 of this skill had API Gateway in pink and DMS in teal; the package has neither
+    assert "C.NETWORK (#8C4FFF)" in found("api-pink", "api_gateway", C.APP_INT)[0] and not found("api-purple", "api_gateway", C.NETWORK)
+    assert "C.DATABASE / C.DEV_TOOLS (#C925D1)" in found("dms-teal", "database_migration_service", C.AIML)[0]
+    assert not found("dms-purple", "database_migration_service", C.DATABASE)
+    # AWS itself files Compute Optimizer under Compute and under Management Tools: either colour
+    assert not found("co-orange", "compute_optimizer", C.COMPUTE) and not found("co-pink", "compute_optimizer", C.APP_INT)
     # the earlier name of a service is judged by the name that replaces it: the other W asks for quick_suite, in red
     assert not found("old-name", "quicksight", C.SECURITY) and "C.SECURITY" in found("old-name-2", "quicksight", C.NETWORK)[0]
     # no official square to compare with: a part of a service, and a name of a category the package does not have
@@ -1728,13 +1750,13 @@ def test_the_registry_holds_the_official_colours():
                     "database_migration_service",
         "STORAGE": "s3 elastic_block_store elastic_file_system fsx backup cost_explorer snowball",
         "NETWORK": "vpc elastic_load_balancing route_53 cloudfront transit_gateway direct_connect site_to_site_vpn client_vpn "
-                   "vpc_privatelink global_accelerator kinesis_data_streams kinesis_data_firehose glue athena lake_formation "
+                   "vpc_privatelink global_accelerator api_gateway kinesis_data_streams kinesis_data_firehose glue athena lake_formation "
                    "elasticsearch_service managed_streaming_for_kafka emr redshift sagemaker_2",
         "AIML": "bedrock bedrock_agentcore sagemaker comprehend rekognition_2 textract transcribe polly lex datasync "
                 "transfer_family workspaces",
         "SECURITY": "identity_and_access_management key_management_service cognito waf shield certificate_manager_3 "
                     "secrets_manager directory_service guardduty amplify quick_suite simple_email_service connect",
-        "APP_INT": "api_gateway eventbridge sqs sns step_functions appflow mq cloudwatch_2 systems_manager cloudtrail config "
+        "APP_INT": "eventbridge sqs sns step_functions appflow mq cloudwatch_2 systems_manager cloudtrail config "
                    "cloudformation organizations",
         "DEV_TOOLS": "codepipeline codebuild codedeploy codecommit codeartifact xray",
         "IOT": "iot_core greengrass iot_sitewise",
