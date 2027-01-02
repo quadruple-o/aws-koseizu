@@ -1034,7 +1034,8 @@ def main(argv: list[str]) -> int:
             print("not found: %s" % arg)
             return 2
     if not states and not sources:
-        print("no *.tfstate and no *.tf under: %s" % ", ".join(argv))
+        print("no *.tfstate and no *.tf under: %s\nOnly Terraform is read: draw nothing and answer as SKILL.md says "
+              "(\"Nothing to draw from?\")" % ", ".join(argv))
         return 2
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")

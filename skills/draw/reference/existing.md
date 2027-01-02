@@ -136,9 +136,10 @@ Not supported: this skill reads Terraform (states and `*.tf`) and nothing
 else. When `inventory.py` finds no `*.tfstate` and no `*.tf` under the path -
 a CloudFormation template, a CDK app, a repository with application code
 only - do not read those files and do not present a guess as what exists.
-Answer in two or three lines what was found there, that existing
-environments are drawn from Terraform only, and that a diagram can be drawn
-from requirements instead. Then stop: no generator, no diagram.
+Answer in two or three lines what was found there and that existing
+environments are drawn from Terraform only, and close by asking how to go on:
+with the Terraform state or code, or with the requirements in words (SKILL.md →
+"Nothing to draw from?"). Then stop: no generator, no diagram.
 
 ## When it does not fit on one page
 
@@ -151,7 +152,11 @@ counts for you: above thirty resources that could each be an icon it prints
   `"Amazon SQS<div><i>キュー ×5</i></div>"`. ECS services are an `icon()`,
   `"Amazon ECS service<div><i>×6</i></div>"`, inside the cluster frame, and the
   edges attach to that frame.
-  Never one icon per member, and no member names on the page.
+  Never one icon per member.
+- **No resource names on the page of an overview**, not those of a group's members
+  and not that of a single secret, bucket or table. The sub-label of a single
+  resource says what it is for (*DB の認証情報*) or stays out. The names go into the
+  hand-over.
 - One type in two places is two groups (`GROUP aws_lambda_function x4 (in
   aws_subnet.app)` and `... x8 (outside the VPC)`): two icons, each where its
   line says.

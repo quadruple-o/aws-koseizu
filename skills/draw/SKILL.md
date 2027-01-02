@@ -1,6 +1,6 @@
 ---
 name: draw
-description: "Draws AWS architecture diagrams in the AWS Reference Architecture house style as a .drawio.png - an image that draw.io reopens as an editable diagram - with official AWS icons, lint-checked and rendered before hand-over. Use for any request for an AWS architecture diagram: a VPC/subnet or multi-AZ layout, multi-Region or multi-account designs, a serverless, event-driven, analytics, hybrid or Bedrock AgentCore design, or a revision of an existing diagram (every later change to a diagram this skill drew goes through this skill again: pass the .drawio.png path and the change wanted, and do not edit the generator or the diagram yourself; when the user has not said which diagram, ask them for its path - do not search their disk for one). This skill runs in its own subagent, which sees only the arguments: pass the user's request VERBATIM as the arguments (their own sentences, unchanged, plus the paths of any files they named) and never rewrite it into a design - add no services, zone counts, CIDRs or routing of your own, because the skill decides what the requirements imply and reports each choice — including Japanese requests such as AWS 構成図, アーキテクチャ図, VPC 図, マルチ AZ 構成図, マルチリージョン構成図, サーバーレス構成図, tfstate から構成図. Also draws what already exists, from Terraform state files (one or several .tfstate) or a repository's Terraform code (not CloudFormation or CDK): pass the paths as written and do not open those files yourself (a state holds secrets; the skill has its own reader)."
+description: "Draws AWS architecture diagrams in the AWS Reference Architecture house style as a .drawio.png (an image that draw.io reopens for editing), with official AWS icons, lint-checked and rendered. Use for any request for an AWS architecture diagram: a VPC/subnet or multi-AZ layout, multi-Region or multi-account designs, a serverless, event-driven, analytics, hybrid or Bedrock AgentCore design, or a revision of an existing diagram (every later change to a diagram this skill drew goes through this skill again: pass the .drawio.png path and the change wanted, and do not edit the generator or the diagram yourself; when the user has not said which diagram, ask for its path - do not search their disk). This skill runs in its own subagent, which sees only the arguments: pass the user's request VERBATIM as the arguments (their own sentences plus the paths of files they named) and never rewrite it into a design - add no services, zone counts, CIDRs or routing of your own: the skill decides those and reports each choice — including Japanese requests such as AWS 構成図, アーキテクチャ図, VPC 図, マルチ AZ 構成図, マルチリージョン構成図, サーバーレス構成図, tfstate から構成図. Also draws what already exists, from Terraform state (one or several .tfstate) or Terraform code: pass the paths as written and do not open those files yourself (states hold secrets; the skill has its own reader). For CloudFormation or CDK call it all the same: it answers with a question, and your reply is that question - no chart of your own (Mermaid, text) unless the user then asks for one."
 argument-hint: "[describe the architecture, name the .tfstate files or the directory to draw from, or give a .drawio.png to revise]"
 context: fork
 model: claude-haiku-5-5
@@ -37,14 +37,22 @@ model that draws. Two things follow for you, the one reading this:
 - **You see none of the conversation.** The request is the arguments at the
   end of this text, and nothing else. For a revision they must name the
   `.drawio.png` (its generator is beside it) and say what to change; for an
-  existing environment they must name the state files or the directory. If
-  they do not say what to draw or which file to read or revise, do not guess:
-  answer in one or two lines what is missing, and stop.
+  existing environment they must name the state files or the directory.
 - **Write into the current working directory.** The generator and the `.drawio.png` go there (for a
   revision: beside the diagram being revised), unless the arguments name another place. Not a temp
   directory, not a folder you make up: the user looks for the files where they are working.
-- **You cannot ask the user anything.** Decide as step 1 says, and report each
-  decision in the hand-over so that it can be overruled.
+- **You cannot ask the user anything about a diagram you can draw.** Decide as step 1
+  says, and report each decision in the hand-over so that it can be overruled.
+- **Nothing to draw from?** The one case for a question: the arguments do not say what to
+  draw or which file to read or revise, or what exists is described in CloudFormation or
+  CDK and not in Terraform. Do not guess and draw nothing. Your whole answer is two or three
+  lines in the language of the request: what is missing or not supported and, as its last
+  line, how to go on - a question that names what would work (the path of the
+  `.drawio.png`, the Terraform state or code, the requirements in words). For a
+  CloudFormation template: 「Terraform の state かコードのパスを渡すか、要件を文章で書くか、
+  どちらで進めますか。」 or "Shall I go on from a Terraform state or code, or from the
+  requirements in words?" The conversation passes it on. The first and last line that
+  step 7 gives belong to a diagram, so leave them out here.
 
 ## The request wins
 
@@ -334,8 +342,13 @@ builder warns when text overflows them.
   actors. A VPC endpoint is not drawn as a glyph at all.
   `reference/icons.md` has the table and the names that render as something
   else.
-- The registry keeps the older name of a redrawn icon, and `save()` accepts it;
-  `lint.py` reports it as a W (`stencil-superseded`). Use the current one:
+- **Take the colour of a service from `reference/icons.md` → "Colour per service"**,
+  not from its neighbours or from memory: `waf` is `C.SECURITY`, `redshift` and
+  `kinesis_data_streams` are `C.NETWORK`, `cloudtrail` and `config` are `C.APP_INT` (W
+  `service-colour`).
+- The registry keeps the older name of a redrawn icon (W `stencil-superseded`) and names
+  with no picture, `iam`, `kms`, `iam_role` (W `stencil-empty`). Use the current one:
+  `identity_and_access_management`, `key_management_service`, `icon("role")`,
   `quick_suite` (not `quicksight`), `certificate_manager_3` (not
   `certificate_manager` / `certificate_manager_2`), `cloudwatch_2` (not
   `cloudwatch`), `group_vpc2` (not `group_vpc`). A name for something INSIDE a
