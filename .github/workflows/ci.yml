@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test:
-    # The plugin promises Python 3.11+ (the Pillow floor needs it) and is written on Windows, where most of
+    # The plugin promises Python 3.11+ and is written on Windows, where most of
     # reference/known-issues.md comes from (cp932 consoles, paths, Edge).
     strategy:
       fail-fast: false
@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk && fc-cache -f
 
-      - name: Python, Pillow, a browser for render.py
+      - name: Python and a browser for render.py
         run: python skills/draw/scripts/build.py --check
 
       # Fast checks + every shipped example: generate, lint (E=0 W=0),

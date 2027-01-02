@@ -74,7 +74,7 @@ and the hand-over says so: secrets, and text that passes the page off as an AWS 
 
 ## Requirements
 
-- Python 3.11+ with Pillow (`pip install "pillow>=13.0.0"`) — render.py and drawio_png.py
+- Python 3.11+, nothing to install with pip
 - Chrome or Edge at the usual install path or on PATH (override: `AWSDIAGRAM_CHROME`)
 - Network once: the first render caches the draw.io viewer and AWS stencils
   (9 MB, one pinned draw.io release, hash-checked) in `~/.cache/awsdiagram`;
@@ -555,7 +555,6 @@ request says nothing else ("The request wins"):
 | `scripts/render.py` | run | Headless-Chrome render to PNG, exactly the canvas; `--crop` for the close-ups; caches the viewer |
 | `scripts/drawio_png.py` | run | The `.drawio.png` container: `--verify`, `--extract` |
 | `scripts/preview.py` | run | Local viewer page for interactive checks |
-| `scripts/requirements.txt` | read | Python dependencies |
 | `reference/builder-api.md` | read | Every builder call, arguments, text budgets, colour per service |
 | `reference/layout.md` | read | What to do when the request asks for something else; grid recipe, subnet tiers, zone labels, ECS and EKS, the same in detail, load balancers, regional services over VPC endpoints, one edge per face, lanes, frames, hubs, several Regions, several accounts, services outside the VPC, non-VPC diagrams |
 | `reference/icons.md` | read | Service vs resource icons, names that lie, actors, group icons, colour per service |

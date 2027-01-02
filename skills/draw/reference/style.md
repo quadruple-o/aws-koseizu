@@ -196,8 +196,8 @@ containers also stops long service names overflowing a fixed-width box.
 
 ## Getting and measuring the official sources
 
-Download a PDF and rasterise it (`pip install pypdfium2`, no system
-dependencies); <https://aws.amazon.com/architecture/reference-architecture-diagrams/>
+Download a PDF and rasterise it (`pip install pypdfium2 pillow`, no
+system dependencies); <https://aws.amazon.com/architecture/reference-architecture-diagrams/>
 lists the names:
 
 ```bash

@@ -1,9 +1,8 @@
 # Dependabot: SECURITY UPDATES ONLY.
 #
 # A pull request is opened when a security advisory names one of the pinned
-# dependencies (requirements-dev.txt, followed through -r into
-# skills/draw/scripts/requirements.txt) or one of the actions used by the
-# workflows. Routine version updates are off: open-pull-requests-limit: 0
+# dependencies (requirements-dev.txt: tests and tools only, the plugin has none)
+# or one of the actions used by the workflows. Routine version updates are off: open-pull-requests-limit: 0
 # disables them for an ecosystem while this entry still shapes the security
 # PRs (grouping, commit prefix). The two repository settings that produce
 # those PRs - Dependabot alerts and Dependabot security updates - are enabled
@@ -16,7 +15,7 @@
 version: 2
 updates:
   - package-ecosystem: "pip"
-    directory: "/"                   # requirements-dev.txt -> -r skills/draw/scripts/requirements.txt
+    directory: "/"                   # requirements-dev.txt
     schedule:
       interval: "weekly"             # required by the schema; irrelevant with the limit below
       day: "monday"

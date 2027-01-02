@@ -3,7 +3,7 @@
     python scripts/build.py orders-api.py                    # writes orders-api.drawio.png beside it
     python scripts/build.py orders-api.py -o out/api.drawio.png
     python scripts/build.py orders-api.py --lint-only        # generate and lint, skip Chrome
-    python scripts/build.py --check                          # is this machine ready? Pillow, a browser, the viewer
+    python scripts/build.py --check                          # is this machine ready? Python, a browser, the viewer
 
 One command for what used to be four: it runs the generator into a temporary
 .drawio, lints it, renders it with headless Chrome and packs the XML back into
@@ -29,7 +29,6 @@ for what the house style does not draw - declare it with d.asked() (awsdiagram.p
 from __future__ import annotations
 
 import argparse
-import io
 import re
 import shutil
 import subprocess
@@ -216,7 +215,7 @@ def not_clean(warnings: list[str]) -> None:
 
 def check_env() -> int:
     """What a build needs, one line each; returns the number of things missing.
-    Run it before writing a generator, so a missing Pillow or browser is found
+    Run it before writing a generator, so a missing browser is found
     in seconds rather than at the first render."""
     missing = 0
 
@@ -227,11 +226,6 @@ def check_env() -> int:
 
     v = sys.version_info
     line(v >= (3, 11), "python", "%d.%d.%d%s" % (v[0], v[1], v[2], "" if v >= (3, 11) else " - 3.11 or newer is needed"))
-    try:
-        import PIL
-        line(True, "pillow", PIL.__version__)
-    except ImportError:
-        line(False, "pillow", 'not installed: pip install -r "%s"' % (HERE / "requirements.txt"))
     import render
     try:
         line(True, "browser", render.find_chrome())
@@ -254,7 +248,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("generator", nargs="?", help="the Python generator; it ends with d.save()")
     ap.add_argument("--check", action="store_true",
-                    help="report whether Python, Pillow, a browser and the viewer cache are in place, and exit")
+                    help="report whether Python, a browser and the viewer cache are in place, and exit")
     ap.add_argument("-o", "--out", help="output .drawio.png (default: <generator stem>.drawio.png beside it)")
     ap.add_argument("--lint-only", action="store_true", help="generate and lint, without rendering")
     ap.add_argument("--dsf", type=int, default=2, help="device scale factor (default 2)")
@@ -287,16 +281,14 @@ def main() -> None:
         from render import assets, canvas_size, render, TIME_BUDGET_MS
         xml = drawio.read_text(encoding="utf-8")
         w, h = canvas_size(xml)
-        im, scale = render(drawio, ns.dsf, ns.time_budget or TIME_BUDGET_MS, assets(not ns.no_cache))
-        buf = io.BytesIO()
-        im.save(buf, format="PNG")
+        png, pw, ph, scale = render(drawio, ns.dsf, ns.time_budget or TIME_BUDGET_MS, assets(not ns.no_cache))
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(embed(buf.getvalue(), xml))
+        out.write_bytes(embed(png, xml))
         back = extract(out.read_bytes())
         if back is None or back.strip() != xml.strip():
             raise SystemExit("the diagram did not survive the round-trip into %s" % out.name)
         print("wrote %s  %dx%d px  (canvas %dx%d, %sx)  diagram embedded, %d chars"
-              % (out, im.width, im.height, w, h,
+              % (out, pw, ph, w, h,
                  ("%g" % (ns.dsf * scale)).rstrip("."), len(xml)))
         hand_over_notes(generator)
         hand_over_language(xml)

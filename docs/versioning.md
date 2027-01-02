@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | **MAJOR**（1.0 → 2.0） | **互換性のない変更**。ビルダー API の削除や引数の意味の変更、生成される図の様式の変更、既存の例やスキル手順の作り直し | `frame()` の意味を変えた、ラベルの位置を変えた |
 | **MINOR**（1.0 → 1.1） | 後方互換な機能追加。新しいビルダー呼び出し、新しい例、新しい lint 検査（`W` 以上）、新しいスクリプト | `multi_az()` を足した、`build.py` を足した |
-| **PATCH**（1.0.0 → 1.0.1） | 後方互換な修正。lint の誤検知、レンダリングの不具合、文言の直し、依存パッケージの更新 | ラベル幅の推定を直した、Pillow を上げた |
+| **PATCH**（1.0.0 → 1.0.1） | 後方互換な修正。lint の誤検知、レンダリングの不具合、文言の直し、依存パッケージの更新 | ラベル幅の推定を直した、draw.io を上げた |
 | **pre-release**（1.1.0-rc.1） | 試したい変更を先に配るとき。ハイフン付きのタグだけ GitHub Release で pre-release になり、Latest にはならない | リリース候補 |
 
 互換性のない変更は `release-note:breaking-change` で書き、CHANGELOG の **互換性のない変更** に載せます。
@@ -45,8 +45,7 @@ MAJOR にした理由は `release-note:note` で書きます（節の先頭の�
 
 | ファイル | 役割 |
 | --- | --- |
-| `skills/draw/scripts/requirements.txt` | プラグインの実行時依存。**下限のみ**（`pillow>=13.0.0`）。利用者の Pillow を巻き戻さないため |
-| `requirements-dev.txt` | CI とテストが入れるもの。`-r` で上を取り込み、**固定版**を置く。Dependabot が見るのはこちら |
+| `requirements-dev.txt` | CI、テスト、`tools/` が使うもの（Pillow と pytest）。**固定版**を置き、Dependabot が見る。プラグイン自体は PyPI のものを使わない |
 | `.github/dependabot.yml` | `pip`（`/`）と `github-actions`（`/`）。**セキュリティ更新だけ** PR を出す設定（`open-pull-requests-limit: 0` で版数更新を止める） |
 | `.github/workflows/dependabot-automerge.yml` | 毎朝 09:30 JST に、作成から 7 日以上経ち CI が通っている Dependabot の PR を squash マージする（action の更新 PR は手で） |
 
@@ -84,10 +83,7 @@ PAT は使いません。期限の更新が要らず、漏れて困るシーク�
 確かめます。手でマージするのはこの確認のためでもあります。マージは `gh pr merge <番号> --squash --delete-branch` です。`gh` のトークンに `workflow` スコープが無いと
 同じ理由で拒否されるので、そのときは `gh auth refresh -h github.com -s workflow` で足します。
 `GITHUB_TOKEN` によるマージは main への push の `ci` を起動しません。門番は PR 側の CI です。
-Pillow の更新は `render.py` と `drawio_png.py` の動作に直結するので、PR の CI アーティファクトの
-PNG を 1 枚は開いて見ます。Dependabot の PR は `.changelog` のファイルを持たないので、履歴に載せる更新は
-あとの PR で `.changelog/<その PR の番号>.txt` を `release-note:security` で足し、次の PATCH リリースに含めます
-（下限 `pillow>=` を上げたときは `release-note:enhancement`）。
+Pillow と pytest を使うのはテストと `tools/` だけなので、更新は利用者に届きません。`.changelog` のファイルも要りません。
 
 版数を上げたいときは手で行います（`requirements-dev.txt` の固定版、action の SHA とコメント）。
 CI がマニフェストの検証に使う Claude Code も `ci.yml` で版を固定しています

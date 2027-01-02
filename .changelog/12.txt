@@ -1,0 +1,7 @@
+```release-note:enhancement
+Pillow のインストールが要らなくなりました。必要なのは Python 3.11 以上と、Chrome または Edge だけです。描かれる図は変わりません。
+```
+
+```release-note:enhancement
+`render.py --crop` は、拡大した大きさで描き直します。引き伸ばした画像だった前の版より、細部がはっきり見えます。
+```
