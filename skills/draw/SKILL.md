@@ -179,7 +179,8 @@ change.
   tier and `ALB (2AZ)` on the icon. A service in a single zone is `az="1aのみ"`.
   The **same role is ONE icon** with all its zones - the load balancer, the task,
   the NAT gateway; **different roles are separate icons**, each with its own zone
-  (Aurora writer `az="1a"`, reader `az="1c"`).
+  (Aurora writer `az="1a"`, reader `az="1c"`; a request that says only 「Aurora」 for a
+  VPC in two zones means both).
 - **ECS and EKS show their levels**: ECS cluster > service > task; EKS cluster >
   Node > Pod; on the EC2 launch type the service crosses the EC2 instance box
   (copy `ecs_on_ec2.py`). One icon per role is the default.
@@ -507,7 +508,8 @@ request says nothing else ("The request wins"):
 - **Every icon is wired to what the request relates it to.** A service the
   request says another one calls, reads, writes, caches for, logs to or
   protects gets an edge to or from that icon (`arrows="none"` for a pure
-  association: a WAF on CloudFront). A cache or database put into the
+  association: a WAF, a certificate or a CloudFront Function belongs to CloudFront, so
+  its line goes there and not to the origin). A cache or database put into the
   application tier is there for the application, so the edge from the compute
   icon (the ECS SERVICE frame, the EKS cluster frame; in the detailed picture the
   column; in an overview with one ×N icon the cluster frame) is part of adding it, in the same edit. Two
